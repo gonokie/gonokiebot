@@ -33,7 +33,14 @@ query($q: String!) {
       ... on PullRequest {
         number title url isDraft updatedAt mergeable reviewDecision
         repository { nameWithOwner }
-        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+        commits(last: 1) { nodes { commit { statusCheckRollup {
+          state
+          contexts(first: 100) { nodes {
+            __typename
+            ... on StatusContext { context state description }
+            ... on CheckRun { name status conclusion }
+          } }
+        } } } }
         comments(last: 1) { nodes { createdAt author { login __typename } } }
         reviews(last: 1) { nodes { submittedAt author { login __typename } } }
       }
@@ -53,10 +60,46 @@ def parse_time(value):
     return dt.datetime.fromisoformat(value)
 
 
+# A status that only a maintainer can clear, such as a preview deployment that
+# needs a team member to authorise it, is not a failure of the change itself.
+MAINTAINER_ONLY = re.compile(r"authori[sz]|approv", re.IGNORECASE)
+
+
+def check_state(context):
+    """failure, pending, waiting (on maintainers) or success, for one status or check run."""
+    if context["__typename"] == "StatusContext":
+        state = context["state"]
+        if state in ("FAILURE", "ERROR"):
+            return "waiting" if MAINTAINER_ONLY.search(context.get("description") or "") else "failure"
+        return "pending" if state in ("PENDING", "EXPECTED") else "success"
+    if context.get("conclusion") == "ACTION_REQUIRED":
+        return "waiting"  # e.g. workflows waiting for a maintainer to approve a first-time contributor
+    if context.get("conclusion") in ("FAILURE", "TIMED_OUT", "STARTUP_FAILURE"):
+        return "failure"
+    return "pending" if context.get("status") not in (None, "COMPLETED") else "success"
+
+
 def ci_state(pr):
+    """failure, pending, waiting, success or none for a pull request's latest commit."""
     commits = pr["commits"]["nodes"]
     rollup = commits[0]["commit"]["statusCheckRollup"] if commits else None
-    return rollup["state"].lower() if rollup else "none"
+    if not rollup:
+        return "none"
+    contexts = (rollup.get("contexts") or {}).get("nodes")
+    if not contexts:
+        return rollup["state"].lower()
+    states = {check_state(context) for context in contexts if context}
+    return next((state for state in ("failure", "pending", "waiting") if state in states), "success")
+
+
+def is_bot(author, bot_accounts):
+    """Apps, and the automated accounts that post as ordinary users (CLA checkers and the like)."""
+    login = author["login"].lower()
+    return (
+        author["__typename"] == "Bot"
+        or login.endswith(("bot", "[bot]"))
+        or login in {name.lower() for name in bot_accounts}
+    )
 
 
 def last_activity(pr):
@@ -66,7 +109,7 @@ def last_activity(pr):
     return max(events, key=lambda event: event[0], default=None)
 
 
-def pr_flags(pr, user, now, quiet_days):
+def pr_flags(pr, user, now, quiet_days, bot_accounts=()):
     flags = []
     if ci_state(pr) in ("failure", "error"):
         flags.append(Flag("ci", "CI failing"))
@@ -75,7 +118,7 @@ def pr_flags(pr, user, now, quiet_days):
     if pr["reviewDecision"] == "CHANGES_REQUESTED":
         flags.append(Flag("changes", "changes requested"))
     last = last_activity(pr)
-    if last and last[1] and last[1]["__typename"] != "Bot" and last[1]["login"] != user:
+    if last and last[1] and not is_bot(last[1], bot_accounts) and last[1]["login"] != user:
         flags.append(Flag("reply", f"{last[1]['login']} is waiting on you"))
     idle = (now - parse_time(pr["updatedAt"])).days
     if idle >= quiet_days:
@@ -185,7 +228,15 @@ ICONS = {
     "alerts": "🛡️",
     "needs-you": "🧭",
 }
-CI_ICONS = {"success": "✅", "failure": "❌", "error": "❌", "pending": "⏳", "expected": "⏳", "none": "➖"}
+CI_ICONS = {
+    "success": "✅",
+    "failure": "❌",
+    "error": "❌",
+    "pending": "⏳",
+    "expected": "⏳",
+    "waiting": "🔒",
+    "none": "➖",
+}
 REVIEW_ICONS = {
     "APPROVED": "✅ approved",
     "CHANGES_REQUESTED": "✏️ changes",
@@ -345,7 +396,7 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
     lines += [
         "",
         (
-            "<sub>CI: ✅ passing · ❌ failing · ⏳ running · ➖ none &nbsp; "
+            "<sub>CI: ✅ passing · ❌ failing · ⏳ running · 🔒 waiting on maintainers · ➖ none &nbsp; "
             "needs you: 🔴 CI · 🟠 conflict · ✏️ changes · 💬 reply · 💤 quiet · 🛡️ alerts · 🧭 decision</sub>"
         ),
     ]
@@ -368,7 +419,8 @@ def collect(gh, config, now, bot_repo):
     user = config["user"]
     quiet = config["tracker"]["quiet_days"]
     prs = upstream_prs(gh, user)
-    pr_problems = {pr["url"]: pr_flags(pr, user, now, quiet) for pr in prs}
+    bots = config["tracker"].get("bot_accounts", [])
+    pr_problems = {pr["url"]: pr_flags(pr, user, now, quiet, bots) for pr in prs}
 
     skip = set(config["tracker"]["skip_repos"])
     repos = [

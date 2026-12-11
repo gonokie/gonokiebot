@@ -32,6 +32,30 @@ class PrFlagTests(unittest.TestCase):
     def test_healthy_pull_request_has_no_flags(self):
         self.assertEqual(kinds(pr()), [])
 
+    def test_maintainer_only_statuses_are_not_failures(self):
+        vercel = {
+            "__typename": "StatusContext",
+            "state": "FAILURE",
+            "description": "Authorization required to deploy.",
+        }
+        cla = {"__typename": "StatusContext", "state": "SUCCESS", "description": "CLA signed"}
+        rollup = {"state": "FAILURE", "contexts": {"nodes": [vercel, cla]}}
+        item = pr(commits={"nodes": [{"commit": {"statusCheckRollup": rollup}}]})
+        self.assertEqual(tracker.ci_state(item), "waiting")
+        self.assertEqual(kinds(item), [])
+        tests = {"__typename": "CheckRun", "name": "tests", "status": "COMPLETED", "conclusion": "FAILURE"}
+        rollup["contexts"]["nodes"].append(tests)
+        self.assertEqual(tracker.ci_state(item), "failure")
+
+    def test_bots_posting_as_users_are_not_waiting_on_you(self):
+        comment = {
+            "createdAt": "2026-12-11T08:58:00Z",
+            "author": {"login": "CLAassistant", "__typename": "User"},
+        }
+        item = pr(comments={"nodes": [comment]})
+        flags = tracker.pr_flags(item, "gonokie", NOW, 14, ["CLAassistant"])
+        self.assertEqual([flag.kind for flag in flags], [])
+
     def test_failing_ci_conflict_and_requested_changes(self):
         item = pr(
             commits={"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE"}}}]},

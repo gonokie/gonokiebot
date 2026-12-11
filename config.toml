@@ -8,6 +8,9 @@ user = "gonokie"
 quiet_days = 14
 # Repositories left out of the "my repos" table, such as archived experiments.
 skip_repos = []
+# Automated accounts that post as ordinary users. Their comments never count as
+# someone waiting on you. Apps and logins ending in "bot" are recognised anyway.
+bot_accounts = ["CLAassistant", "linux-foundation-easycla", "codecov-commenter", "netlify", "sonarqubecloud", "coveralls"]
 
 [fork_sync]
 # Forks that keep their own history and must not be synced with upstream.
