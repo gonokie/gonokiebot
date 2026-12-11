@@ -41,7 +41,7 @@ class GitHub:
                 "Authorization": f"Bearer {self.token}",
                 "Accept": accept,
                 "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": "gonokie-bot",
+                "User-Agent": "gonokiebot",
             },
         )
         try:

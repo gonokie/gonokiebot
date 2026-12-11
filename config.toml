@@ -1,4 +1,4 @@
-# Settings for gonokie-bot. The scripts in scripts/ read this file.
+# Settings for gonokiebot. The scripts in scripts/ read this file.
 
 # Whose pull requests and repositories the bot tracks.
 user = "gonokie"

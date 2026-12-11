@@ -1,4 +1,4 @@
-# gonokie-bot
+# gonokiebot
 
 A bot for [@gonokie](https://github.com/gonokie). It runs on scheduled GitHub
 Actions and acts through a GitHub App, so everything it does shows up as
@@ -93,7 +93,7 @@ Go to <https://github.com/settings/apps/new> and fill in:
 
 - **GitHub App name:** `gonokie-bot` (names are global; if it is taken, pick another)
 - **Description:** `A bot for @gonokie`
-- **Homepage URL:** `https://github.com/gonokie/gonokie-bot`
+- **Homepage URL:** `https://github.com/gonokie/gonokiebot`
 - **Webhook:** untick **Active**; the bot runs on a schedule and needs no webhook
 - **Repository permissions:**
 
@@ -129,7 +129,7 @@ covered too).
 
 ### 4. Add the variable and secrets
 
-Open <https://github.com/gonokie/gonokie-bot/settings/secrets/actions>:
+Open <https://github.com/gonokie/gonokiebot/settings/secrets/actions>:
 
 | name | tab | value |
 | --- | --- | --- |
@@ -142,9 +142,9 @@ Open <https://github.com/gonokie/gonokie-bot/settings/secrets/actions>:
 Or from a terminal, which keeps the values out of your clipboard history:
 
 ```console
-gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokie-bot
-gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokie-bot < ~/Downloads/gonokie-bot.*.private-key.pem
-gh secret set CLAUDE_CODE_OAUTH_TOKEN -R gonokie/gonokie-bot
+gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokiebot
+gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokiebot < ~/Downloads/gonokie-bot.*.private-key.pem
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R gonokie/gonokiebot
 ```
 
 Delete the downloaded `.pem` file afterwards; GitHub keeps only its public half,

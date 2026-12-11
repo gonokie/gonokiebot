@@ -2,7 +2,7 @@
 #
 #   jobs:
 #     checks:
-#       uses: gonokie/gonokie-bot/.github/workflows/checks.yml@main
+#       uses: gonokie/gonokiebot/.github/workflows/checks.yml@main
 #       permissions:
 #         contents: read
 #
@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       bot-ref:
-        description: "Branch or commit of gonokie-bot to take the slop check from"
+        description: "Branch or commit of gonokiebot to take the slop check from"
         type: string
         default: main
 
@@ -54,15 +54,15 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: gonokie/gonokie-bot
+          repository: gonokie/gonokiebot
           ref: ${{ inputs.bot-ref }}
-          path: .gonokie-bot
+          path: .gonokiebot
           persist-credentials: false
       - name: slop check
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          script=.gonokie-bot/scripts/slop_check.py
+          script=.gonokiebot/scripts/slop_check.py
           if [ -n "$BASE_REF" ]; then
             python3 "$script" --base "origin/$BASE_REF"
           else

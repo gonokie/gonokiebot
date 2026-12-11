@@ -1,6 +1,6 @@
 # Code guidelines
 
-These are the standards gonokie-bot checks pull requests against. The slop
+These are the standards gonokiebot checks pull requests against. The slop
 check (`scripts/slop_check.py`) enforces the mechanical rules; the AI review
 reads this whole file and applies the judgement calls.
 
