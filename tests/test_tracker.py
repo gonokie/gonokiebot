@@ -65,6 +65,27 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(tracker.previous_keys({"body": body}), set(attention))
         self.assertIn("merge conflict", body)
 
+    def test_one_row_per_item_with_every_reason(self):
+        item = pr(mergeable="CONFLICTING", reviewDecision="CHANGES_REQUESTED")
+        problems = {item["url"]: tracker.pr_flags(item, "gonokie", NOW, 14)}
+        body, attention = tracker.render(NOW, [item], problems, [], {}, [])
+        self.assertEqual(len(attention), 2)  # mentions stay per problem
+        needs_you = body.split("## 🔔 needs you")[1].split("##")[0]
+        self.assertEqual(needs_you.count("](https://github.com/"), 1)
+        self.assertIn("🟠 merge conflict<br>✏️ changes requested", needs_you)
+        self.assertIn("**1 needs you**", body)
+
+    def test_healthy_repositories_fold_into_one_line(self):
+        repos = [
+            {"full_name": f"gonokie/r{n}", "name": f"r{n}", "html_url": f"https://github.com/gonokie/r{n}"}
+            for n in range(3)
+        ]
+        flags = {"gonokie/r1": [tracker.Flag("ci:CI", "CI workflow failing")]}
+        body, _ = tracker.render(NOW, [], {}, repos, flags, [])
+        self.assertIn("2 of 3 repositories healthy", body)
+        self.assertIn("<summary>✅ 2 healthy", body)
+        self.assertIn("| [gonokie/r1](https://github.com/gonokie/r1) | 🔴 CI workflow failing |", body)
+
 
 class PushTests(unittest.TestCase):
     def test_commit_ci_summary(self):
@@ -81,13 +102,14 @@ class PushTests(unittest.TestCase):
         body, attention = tracker.render(
             NOW, [], {}, [], {}, [], [{**push, "title": "Fix it", "ci": "failure"}]
         )
-        self.assertIn("ci failing on your latest push", body)
+        self.assertIn("🔴 CI failing on your latest push", body)
+        self.assertNotIn("1 healthy", body)
         self.assertEqual(len(attention), 1)
         body, attention = tracker.render(
             NOW, [], {}, [], {}, [], [{**push, "title": "Fix it", "ci": "success"}]
         )
         self.assertEqual(attention, {})
-        self.assertIn("gonokie/app:main", body)
+        self.assertIn("gonokie/app<br><sub>`main`</sub>", body)
 
 
 if __name__ == "__main__":
