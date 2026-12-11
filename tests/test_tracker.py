@@ -95,9 +95,9 @@ class DashboardTests(unittest.TestCase):
         problems = {item["url"]: tracker.pr_flags(item, "gonokie", NOW, 14)}
         body, attention = tracker.render(NOW, [item], problems, [], {}, [])
         self.assertEqual(len(attention), 2)  # mentions stay per problem
-        needs_you = body.split("## 🔔 needs you")[1].split("##")[0]
+        needs_you = body.split("## needs you")[1].split("##")[0]
         self.assertEqual(needs_you.count("](https://redirect.github.com/"), 1)
-        self.assertIn("🟠 merge conflict<br>✏️ changes requested", needs_you)
+        self.assertIn("merge conflict<br>changes requested", needs_you)
         self.assertIn("**1 needs you**", body)
 
     def test_healthy_repositories_fold_into_one_line(self):
@@ -111,8 +111,8 @@ class DashboardTests(unittest.TestCase):
         state = json.loads(tracker.STATE.search(body).group(1))
         self.assertEqual(state["summary"]["healthy"], 2)
         self.assertEqual(state["summary"]["repos"], 3)
-        self.assertIn("<summary>✅ 2 healthy", body)
-        self.assertIn("| [gonokie/r1](https://github.com/gonokie/r1) | 🔴 CI workflow failing |", body)
+        self.assertIn("<summary>2 healthy", body)
+        self.assertIn("| [gonokie/r1](https://github.com/gonokie/r1) | CI workflow failing |", body)
 
 
 class BranchGitHub:
@@ -154,7 +154,7 @@ class PushTests(unittest.TestCase):
         body, attention = tracker.render(
             NOW, [], {}, [], {}, [], [{**push, "title": "Fix it", "ci": "failure"}]
         )
-        self.assertIn("🔴 CI failing on your latest push", body)
+        self.assertIn("CI failing on your latest push", body)
         self.assertNotIn("1 healthy", body)
         self.assertEqual(len(attention), 1)
         body, attention = tracker.render(

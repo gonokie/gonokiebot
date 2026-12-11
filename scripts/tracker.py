@@ -228,30 +228,20 @@ def describe_push(gh, push):
     return {**push, "sha": sha, "at": pushed, "title": title, "ci": commit_ci(runs)}
 
 
-ICONS = {
-    "push": "🔴",
-    "ci": "🔴",
-    "conflict": "🟠",
-    "changes": "✏️",
-    "reply": "💬",
-    "quiet": "💤",
-    "alerts": "🛡️",
-    "needs-you": "🧭",
+CI_WORDS = {
+    "success": "passing",
+    "failure": "**failing**",
+    "error": "**failing**",
+    "pending": "running",
+    "expected": "running",
+    "waiting": "awaiting maintainers",
+    "none": "–",
 }
-CI_ICONS = {
-    "success": "✅",
-    "failure": "❌",
-    "error": "❌",
-    "pending": "⏳",
-    "expected": "⏳",
-    "waiting": "🔒",
-    "none": "➖",
-}
-REVIEW_ICONS = {
-    "APPROVED": "✅ approved",
-    "CHANGES_REQUESTED": "✏️ changes",
-    "REVIEW_REQUIRED": "👀 waiting",
-    None: "➖",
+REVIEW_WORDS = {
+    "APPROVED": "approved",
+    "CHANGES_REQUESTED": "**changes requested**",
+    "REVIEW_REQUIRED": "awaiting review",
+    None: "–",
 }
 TITLE_LIMIT = 72
 
@@ -274,10 +264,6 @@ def ago(now, value):
     return f"{int(seconds // 86400)}d ago"
 
 
-def icon(kind):
-    return ICONS.get(kind.split(":")[0], "•")
-
-
 def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
     # Each entry: (state key, where, what). Keys stay one per problem so that the
     # bot mentions you only for new problems; rows group them per item.
@@ -287,7 +273,7 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
     def add(key, kind, where, detail, what):
         attention.append((key, where, what))
         row = rows.setdefault(where, {"detail": detail, "reasons": []})
-        row["reasons"].append(f"{icon(kind)} {what}")
+        row["reasons"].append(what)
 
     for push in pushes:
         if push["ci"] == "failure":
@@ -322,7 +308,7 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
     failing_pushes = {}
     for push in pushes:
         if push["ci"] == "failure":
-            failing_pushes.setdefault(push["repo"], []).append(f"🔴 CI failing on `{push['branch']}`")
+            failing_pushes.setdefault(push["repo"], []).append(f"CI failing on `{push['branch']}`")
     unhealthy = set(repo_problems) | set(failing_pushes)
     healthy = [r for r in repos if r["full_name"] not in unhealthy]
     drafts = sum(1 for pr in prs if pr["isDraft"])
@@ -336,11 +322,11 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
         "> " + " · ".join(summary),
         "",
         (
-            f"<sub>updated {now:%Y-%m-%d %H:%M} UTC · refreshed every hour · "
+            f"<sub>updated {now:%Y-%m-%d %H:%M} UTC · refreshed every 15 minutes · "
             "ask the bot anything by opening an issue here</sub>"
         ),
         "",
-        "## 🔔 needs you",
+        "## needs you",
         "",
     ]
     if rows:
@@ -349,11 +335,11 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
             detail = f"<br><sub>{row['detail']}</sub>" if row["detail"] else ""
             lines.append(f"| {where}{detail} | {'<br>'.join(row['reasons'])} |")
     else:
-        lines.append("Nothing right now. ✨")
+        lines.append("Nothing right now.")
 
-    lines += ["", f"## 🚀 open pull requests · {len(prs)}", ""]
+    lines += ["", f"## open pull requests · {len(prs)}", ""]
     if prs:
-        lines += ["| project | pull request | CI | review | updated |", "| --- | --- | :-: | --- | --- |"]
+        lines += ["| project | pull request | CI | review | updated |", "| --- | --- | --- | --- | --- |"]
         by_project = {}
         for pr in sorted(prs, key=lambda p: p["updatedAt"], reverse=True):
             by_project.setdefault(pr["repository"]["nameWithOwner"], []).append(pr)
@@ -361,34 +347,34 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
             for index, pr in enumerate(sorted(items, key=lambda p: p["number"], reverse=True)):
                 name = f"**{project}**" if index == 0 else ""
                 draft = " `draft`" if pr["isDraft"] else ""
-                flagged = " ⚠️" if pr_problems[pr["url"]] else ""
-                review = REVIEW_ICONS.get(pr["reviewDecision"], pr["reviewDecision"] or "➖")
+                review = REVIEW_WORDS.get(pr["reviewDecision"], pr["reviewDecision"] or "–")
                 lines.append(
-                    f"| {name} | {link('#' + str(pr['number']), pr['url'])}{draft}{flagged} {short(pr['title'])} "
-                    f"| {CI_ICONS.get(ci_state(pr), ci_state(pr))} | {review} | {ago(now, pr['updatedAt'])} |"
+                    f"| {name} | {link('#' + str(pr['number']), pr['url'])}{draft} {short(pr['title'])} "
+                    f"| {CI_WORDS.get(ci_state(pr), ci_state(pr))} | {review} | {ago(now, pr['updatedAt'])} |"
                 )
     else:
         lines.append("None open.")
 
-    lines += ["", "## 📝 recent pushes", ""]
+    lines += ["", "## recent pushes", ""]
     if pushes:
-        lines += ["| | where | latest commit | when |", "| :-: | --- | --- | --- |"]
+        lines += ["| where | latest commit | CI | when |", "| --- | --- | --- | --- |"]
         for push in pushes:
             url = f"https://github.com/{push['repo']}/commit/{push['sha']}"
             lines.append(
-                f"| {CI_ICONS.get(push['ci'], '➖')} | {push['repo']}<br><sub>`{push['branch']}`</sub> "
-                f"| {short(push['title'], 64)} {link('`' + push['sha'][:7] + '`', url)} | {ago(now, push['at'])} |"
+                f"| {push['repo']}<br><sub>`{push['branch']}`</sub> "
+                f"| {short(push['title'], 64)} {link('`' + push['sha'][:7] + '`', url)} "
+                f"| {CI_WORDS.get(push['ci'], '–')} | {ago(now, push['at'])} |"
             )
     else:
         lines.append("No public pushes recently.")
 
-    lines += ["", f"## 📦 my repositories · {len(repos)}", ""]
+    lines += ["", f"## my repositories · {len(repos)}", ""]
     problem_repos = [r for r in repos if r["full_name"] in unhealthy]
     if problem_repos:
         lines += ["| repository | problem |", "| --- | --- |"]
         for repo in problem_repos:
             flags = repo_problems.get(repo["full_name"], [])
-            reasons = [f"{icon(flag.kind)} {flag.text}" for flag in flags]
+            reasons = [flag.text for flag in flags]
             what = "<br>".join(reasons + failing_pushes.get(repo["full_name"], []))
             lines.append(f"| {link(repo['full_name'], repo['html_url'])} | {what} |")
         lines.append("")
@@ -396,20 +382,13 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
         names = " · ".join(link(r["name"], r["html_url"]) for r in healthy)
         lines += [
             "<details>",
-            f"<summary>✅ {len(healthy)} healthy: CI passing, no open security alerts</summary>",
+            f"<summary>{len(healthy)} healthy: CI passing, no open security alerts</summary>",
             "",
             names,
             "",
             "</details>",
         ]
 
-    lines += [
-        "",
-        (
-            "<sub>CI: ✅ passing · ❌ failing · ⏳ running · 🔒 waiting on maintainers · ➖ none &nbsp; "
-            "needs you: 🔴 CI · 🟠 conflict · ✏️ changes · 💬 reply · 💤 quiet · 🛡️ alerts · 🧭 decision</sub>"
-        ),
-    ]
     keys = sorted(key for key, _, _ in attention)
     # The counts are also read by the profile README (gonokie/gonokie, scripts/live.py).
     summary = {
