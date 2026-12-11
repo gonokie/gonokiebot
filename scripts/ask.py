@@ -17,6 +17,7 @@ import sys
 import lookups
 from agents import AgentError
 from github import GitHub, GitHubError, load_config
+from review import report_usage
 
 ASK = "ask"
 SKIP_LABELS = {"dashboard", "needs-you"}
@@ -104,6 +105,7 @@ def main(argv=None):
         print(f"::warning::#{number}: {error}")
         return 1
 
+    report_usage()
     if args.dry_run:
         print(result["answer"])
         return 0

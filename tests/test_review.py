@@ -98,5 +98,40 @@ class ShipTests(unittest.TestCase):
         self.assertIn("Contributor notes for astral-sh/ruff", prompt)
 
 
+STAGED = {"base": {"repo": {"full_name": "me/app"}}, "number": 3, "head": {"sha": "new"}}
+
+
+class IncrementalTests(unittest.TestCase):
+    class FakeGitHub:
+        def __init__(self, status):
+            self.status = status
+            self.diffs = []
+
+        def get(self, path, **params):
+            return {"status": self.status}
+
+        def get_text(self, path, accept, **params):
+            self.diffs.append(path)
+            return "diff"
+
+    def test_only_new_commits_after_an_earlier_review(self):
+        gh = self.FakeGitHub("ahead")
+        _, earlier = review.review_diff(gh, STAGED, "me/app", ("old", "Needs a test."))
+        self.assertEqual(earlier, ("old", "Needs a test."))
+        self.assertEqual(gh.diffs, ["/repos/me/app/compare/old...new"])
+
+    def test_rebased_pull_request_is_reviewed_whole(self):
+        gh = self.FakeGitHub("diverged")
+        _, earlier = review.review_diff(gh, STAGED, "me/app", ("old", "summary"))
+        self.assertIsNone(earlier)
+        self.assertEqual(gh.diffs, ["/repos/me/app/pulls/3"])
+
+    def test_earlier_review_goes_in_the_prompt(self):
+        pr_data = {"base": {"repo": {"full_name": "me/app"}}, "title": "t", "user": {"login": "gonokie"}}
+        prompt = review.build_prompt(pr_data, "(none)", "diff", earlier=("abcdef123", "Needs a test."))
+        self.assertIn("Your earlier review, at commit abcdef1", prompt)
+        self.assertIn("Needs a test.", prompt)
+
+
 if __name__ == "__main__":
     unittest.main()

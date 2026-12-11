@@ -51,6 +51,25 @@ personal access token with `public_repo` scope, saved as the
 `GONOKIE_SHIP_TOKEN` secret. Without it, the bot posts a link that opens the
 upstream pull request page for you instead.
 
+## Keeping token use down
+
+[scripts/context.py](scripts/context.py) trims what each review sends. On a
+typical pull request it cut the prompt by 82%, with the same findings:
+
+- **The diff without noise.** Lockfiles, snapshots and generated code are named
+  in a note instead of being sent.
+- **Excerpts, not whole files.** Changed files are sent whole only when small;
+  larger ones go as line-numbered excerpts around each change.
+- **A short file list.** Top-level entries and the files beside each change,
+  instead of every path in the repository.
+- **Incremental re-reviews.** After a push, only the commits since the last
+  review are sent, with that review's summary.
+- **Caching.** A lookup round reuses the first round from the cache: Claude Code
+  resumes its session, and the Claude API caches the opening of the request.
+
+The agent can look up anything left out. Limits live under `[budget]` in
+config.toml, and every run's token use is printed in its log and job summary.
+
 ## Switching the AI agent
 
 Edit `[agent]` in config.toml:

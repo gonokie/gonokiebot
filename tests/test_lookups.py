@@ -30,6 +30,13 @@ class FetchTests(unittest.TestCase):
         lookups.fetch(gh, ["me/app:a.py@v2"], default_refs={"me/app": "abc"})
         self.assertEqual(gh.reads, [("/repos/me/app/contents/a.py", "v2")])
 
+    def test_folder_listing(self):
+        class Folder(FakeGitHub):
+            def get(self, path, **params):
+                return [{"name": "src", "type": "dir"}, {"name": "README.md", "type": "file"}]
+
+        self.assertIn("src/\nREADME.md", lookups.fetch(Folder(), ["me/app:docs/"]))
+
     def test_bad_and_missing_requests_are_explained(self):
         out = lookups.fetch(FakeGitHub(), ["what", "me/app:gone.py"])
         self.assertIn("[not understood", out)
@@ -50,8 +57,9 @@ class AnswerTests(unittest.TestCase):
                 FakeGitHub({"me/app/contents/a.py": "A"}), {}, "sys", "q", {}
             )
         self.assertEqual(result["answer"], "final")
-        second_prompt = complete.call_args_list[1].args[2]
-        self.assertIn("===== me/app:a.py =====\nA", second_prompt)
+        first_part, follow_up = complete.call_args_list[1].args[2]
+        self.assertEqual(first_part, "q")  # repeated unchanged, so it can come from the cache
+        self.assertIn("===== me/app:a.py =====\nA", follow_up)
 
     def test_no_lookups_means_one_call(self):
         with mock.patch.object(

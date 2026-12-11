@@ -46,3 +46,18 @@ max_diff_chars = 300000
 # projects listed here wait for "/ship" even after a pass, for projects that
 # want a maintainer to agree before any pull request is opened.
 hold = ["prefix-dev/pixi"]
+
+[budget]
+# Limits on what the agent is sent, to spend tokens on the change itself.
+# Changed files up to this size are sent whole; larger ones as excerpts.
+full_file_chars = 12000
+# Lines of surrounding code kept on each side of a change in an excerpt.
+excerpt_lines = 40
+# Contributor notes (AGENTS.md, CONTRIBUTING.md and so on) are cut at this size.
+notes_chars = 20000
+# Files left out of reviews: lockfiles, snapshots and generated code.
+skip = [
+  "*.lock", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "go.sum",
+  "*.snap", "*.min.js", "*.min.css", "*.map", "*.svg",
+  "*.pb.go", "*_pb2.py", "*.generated.*", "dist/*", "vendor/*",
+]

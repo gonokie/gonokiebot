@@ -31,9 +31,10 @@ import re
 import sys
 from pathlib import Path
 
+import context
 import lookups
 import slop_check
-from agents import AgentError
+from agents import AgentError, usage_report
 from github import GitHub, GitHubError, load_config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -135,7 +136,7 @@ def contributor_notes(gh, repo):
     return "\n\n".join(notes) or "(none)"
 
 
-def build_prompt(pr, notes, diff, upstream=None, files="", tree=""):
+def build_prompt(pr, notes, diff, upstream=None, files="", tree="", earlier=None):
     target = upstream or pr["base"]["repo"]["full_name"]
     prompt = (
         f"# Pull request for {target}\n\n"
@@ -145,11 +146,18 @@ def build_prompt(pr, notes, diff, upstream=None, files="", tree=""):
     )
     if upstream:
         prompt += STAGING_NOTE.format(upstream=upstream) + "\n"
+    if earlier:
+        sha, summary = earlier
+        prompt += (
+            f"# Your earlier review, at commit {sha[:7]}\n\n{summary}\n\n"
+            "The diff below covers only the commits since then. Judge whether they address "
+            "the earlier review, and give a verdict for the pull request as a whole.\n\n"
+        )
     prompt += f"# Diff\n\n{diff}"
     if files:
-        prompt += f"\n\n# Changed files, new version in full\n\n{files}"
+        prompt += f"\n\n# Changed files (whole when small, otherwise excerpts around the changes)\n\n{files}"
     if tree:
-        prompt += f"\n\n# All files in the repository\n\n{tree}"
+        prompt += f"\n\n# Files nearby\n\n{tree}"
     return prompt
 
 
@@ -292,6 +300,36 @@ def handled_shas(gh, bot_repo, pr):
     return set(re.findall(r"<!-- gonokie-bot reviewed (\w+) -->", "\n".join(bodies)))
 
 
+def previous_review(gh, pr):
+    """The bot's latest posted review of this pull request, as (commit, summary), or None."""
+    repo = pr["base"]["repo"]["full_name"]
+    latest = None
+    for r in gh.paginate(f"/repos/{repo}/pulls/{pr['number']}/reviews"):
+        match = re.search(r"<!-- gonokie-bot reviewed (\w+) -->", r.get("body") or "")
+        if match:
+            latest = (match[1], r["body"][: match.start()].strip())
+    return latest
+
+
+def review_diff(gh, pr, head_repo, earlier):
+    """The diff to review, and the earlier review it continues from (or None).
+
+    After a push to an already-reviewed pull request, only the commits since the
+    bot's last review are sent, with that review's summary. A rebase or force
+    push makes the old commit unreachable, and the whole pull request is reviewed.
+    """
+    repo = pr["base"]["repo"]["full_name"]
+    head = pr["head"]["sha"]
+    if earlier and earlier[0] != head:
+        compare = f"/repos/{head_repo}/compare/{earlier[0]}...{head}"
+        try:
+            if gh.get(compare)["status"] == "ahead":
+                return gh.get_text(compare, "application/vnd.github.diff"), earlier
+        except GitHubError:
+            pass
+    return gh.get_text(f"/repos/{repo}/pulls/{pr['number']}", "application/vnd.github.diff"), None
+
+
 def post_review(gh, pr, review):
     path = f"/repos/{pr['base']['repo']['full_name']}/pulls/{pr['number']}/reviews"
     try:
@@ -379,10 +417,14 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         print(f"{name}: head commit already reviewed")
         return
 
-    diff = gh.get_text(f"/repos/{repo}/pulls/{pr['number']}", "application/vnd.github.diff")
+    budget = config["budget"]
+    head_repo = pr["head"]["repo"]["full_name"] if pr["head"]["repo"] else repo
+    head_sha = pr["head"]["sha"]
+    diff, earlier = review_diff(gh, pr, head_repo, previous_review(gh, pr))
+    slim, changed = context.slim_diff(diff, budget)
     result = None
-    if len(diff) > config["autonomy"]["max_diff_chars"]:
-        reasons = [f"the diff is {len(diff)} characters, too large to review whole"]
+    if len(slim) > config["autonomy"]["max_diff_chars"]:
+        reasons = [f"the diff is {len(slim)} characters, too large to review whole"]
         review = {"event": "COMMENT", "body": marker(pr["head"]["sha"]), "comments": []}
         action = "escalate"
     else:
@@ -391,15 +433,15 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
             guidelines=read_guidelines(),
             lookup_help=lookups.LOOKUP_HELP.format(max=lookups.MAX_LOOKUPS),
         )
-        head_repo = pr["head"]["repo"]["full_name"] if pr["head"]["repo"] else repo
-        head_sha = pr["head"]["sha"]
+        notes = context.limit(contributor_notes(gh, upstream or repo), budget["notes_chars"], "the notes")
         prompt = build_prompt(
             pr,
-            contributor_notes(gh, upstream or repo),
-            diff,
+            notes,
+            slim,
             upstream,
-            files=lookups.changed_files(gh, pr),
-            tree=lookups.file_tree(gh, head_repo, head_sha),
+            files=context.changed_files(gh, head_repo, head_sha, diff, budget),
+            tree=context.file_list(gh, head_repo, head_sha, changed),
+            earlier=earlier,
         )
         try:
             result = lookups.answer_with_lookups(
@@ -460,7 +502,19 @@ def main(argv=None):
             )
             continue
         review_pr(gh, ship_gh, config, pr, upstream, bot_repo, args.dry_run)
+    report_usage()
     return 0
+
+
+def report_usage():
+    report = usage_report()
+    if not report:
+        return
+    print(report)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as file:
+            file.write(f"## agent usage\n\n```\n{report}\n```\n")
 
 
 if __name__ == "__main__":
