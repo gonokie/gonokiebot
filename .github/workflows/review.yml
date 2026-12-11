@@ -2,7 +2,8 @@ name: review
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    # Every 15 minutes, off the top of the hour, when GitHub most often drops scheduled runs.
+    - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
     inputs:
       pr:

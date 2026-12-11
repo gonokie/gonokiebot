@@ -2,7 +2,8 @@ name: tracker
 
 on:
   schedule:
-    - cron: "7 * * * *"
+    # Every 15 minutes, off the top of the hour, when GitHub most often drops scheduled runs.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -35,3 +36,18 @@ jobs:
       - run: python3 scripts/tracker.py
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+      # Tell the profile README (the owner/owner repository) to refresh, so it
+      # follows the dashboard without waiting on its own schedule. It commits
+      # only when something changed.
+      - id: profile
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.repository_owner }}
+          permission-contents: write
+      - run: gh api "repos/$OWNER/$OWNER/dispatches" -f event_type=refresh
+        env:
+          GH_TOKEN: ${{ steps.profile.outputs.token }}
+          OWNER: ${{ github.repository_owner }}
