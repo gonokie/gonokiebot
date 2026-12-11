@@ -209,13 +209,23 @@ def commit_ci(check_runs):
 
 
 def describe_push(gh, push):
-    """Adds the commit's first line and its CI result to a push."""
+    """The branch as it is now: its latest commit's first line and CI result.
+
+    The public events feed lags and skips pushes, so its commit may be out of
+    date; the branch itself says what is there now. A deleted branch gives None.
+    """
     try:
-        commit = gh.get(f"/repos/{push['repo']}/commits/{push['sha']}")
-        runs = gh.get(f"/repos/{push['repo']}/commits/{push['sha']}/check-runs", per_page=100)["check_runs"]
+        head = gh.get(f"/repos/{push['repo']}/branches/{push['branch']}")["commit"]
     except GitHubError:
-        return {**push, "title": "(commit no longer available)", "ci": "unknown"}
-    return {**push, "title": commit["commit"]["message"].splitlines()[0], "ci": commit_ci(runs)}
+        return None
+    sha = head["sha"]
+    try:
+        runs = gh.get(f"/repos/{push['repo']}/commits/{sha}/check-runs", per_page=100)["check_runs"]
+    except GitHubError:
+        runs = []
+    pushed = max(push["at"], head["commit"]["committer"]["date"])
+    title = head["commit"]["message"].splitlines()[0]
+    return {**push, "sha": sha, "at": pushed, "title": title, "ci": commit_ci(runs)}
 
 
 ICONS = {
@@ -439,9 +449,8 @@ def collect(gh, config, now, bot_repo):
         flags += [Flag(f"alerts:{text.split(':')[0]}", text) for text in alert_counts(gh, repo["full_name"])]
         if flags:
             repo_problems[repo["full_name"]] = flags
-    pushes = sorted(
-        (describe_push(gh, push) for push in recent_pushes(gh, user)), key=lambda p: p["at"], reverse=True
-    )
+    described = (describe_push(gh, push) for push in recent_pushes(gh, user))
+    pushes = sorted((push for push in described if push), key=lambda p: p["at"], reverse=True)
     return render(now, prs, pr_problems, repos, repo_problems, needs_you_issues(gh, bot_repo), pushes)
 
 

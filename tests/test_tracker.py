@@ -115,7 +115,31 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("| [gonokie/r1](https://github.com/gonokie/r1) | 🔴 CI workflow failing |", body)
 
 
+class BranchGitHub:
+    def __init__(self, head, runs, missing=False):
+        self.head, self.runs, self.missing = head, runs, missing
+
+    def get(self, path, **params):
+        if "/branches/" in path:
+            if self.missing:
+                raise tracker.GitHubError(404, "Branch not found")
+            return {"commit": self.head}
+        return {"check_runs": self.runs}
+
+
 class PushTests(unittest.TestCase):
+    def test_push_reports_the_branch_as_it_is_now(self):
+        head = {
+            "sha": "new1234",
+            "commit": {"message": "Fix CI\n\nmore", "committer": {"date": "2026-12-10T20:18:00Z"}},
+        }
+        old = {"repo": "gonokie/app", "branch": "main", "sha": "old1234", "at": "2026-12-10T20:11:00Z"}
+        passing = [{"status": "completed", "conclusion": "success"}]
+        push = tracker.describe_push(BranchGitHub(head, passing), old)
+        self.assertEqual((push["sha"], push["title"], push["ci"]), ("new1234", "Fix CI", "success"))
+        self.assertEqual(push["at"], "2026-12-10T20:18:00Z")
+        self.assertIsNone(tracker.describe_push(BranchGitHub(head, [], missing=True), old))
+
     def test_commit_ci_summary(self):
         done = {"status": "completed", "conclusion": "success"}
         self.assertEqual(tracker.commit_ci([]), "none")
