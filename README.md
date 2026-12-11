@@ -116,7 +116,8 @@ Open <https://github.com/gonokie/gonokie-bot/settings/secrets/actions>:
 | --- | --- | --- |
 | `GONOKIE_BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 2 |
 | `GONOKIE_BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
-| `ANTHROPIC_API_KEY` | **Secrets** | a key from the Claude Console: <https://platform.claude.com/settings/keys> (needs credits on the account) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | **Secrets** | for the default `claude-code` provider: run `claude setup-token` and paste the token it prints. Uses your Claude Pro or Max subscription, so no API credits are needed. |
+| `ANTHROPIC_API_KEY` | **Secrets** (only for the `claude` provider) | a key from the Claude Console: <https://platform.claude.com/settings/keys>, billed per use |
 | `GONOKIE_SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |
 
 Or from a terminal, which keeps the values out of your clipboard history:
@@ -124,7 +125,7 @@ Or from a terminal, which keeps the values out of your clipboard history:
 ```console
 gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokie-bot
 gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokie-bot < ~/Downloads/gonokie-bot.*.private-key.pem
-gh secret set ANTHROPIC_API_KEY -R gonokie/gonokie-bot
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R gonokie/gonokie-bot
 ```
 
 Delete the downloaded `.pem` file afterwards; GitHub keeps only its public half,

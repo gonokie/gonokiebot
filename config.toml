@@ -14,15 +14,18 @@ skip_repos = []
 exclude = []
 
 [agent]
-# Which AI the bot thinks with. Switching is a config change: set provider to
-# "claude", "openai" or "gemini", set a model that provider offers, and add
-# that provider's API key as a repository secret (ANTHROPIC_API_KEY,
-# OPENAI_API_KEY or GEMINI_API_KEY).
-provider = "claude"
+# Which AI the bot thinks with. Switching is a config change: set provider and
+# a model that provider offers, and add its credential as a repository secret:
+#   "claude-code"  your Claude Pro/Max subscription; CLAUDE_CODE_OAUTH_TOKEN
+#                  from `claude setup-token`. No API credits needed.
+#   "claude"       the Claude API; ANTHROPIC_API_KEY, billed per use
+#   "openai"       OPENAI_API_KEY
+#   "gemini"       GEMINI_API_KEY (Google AI Studio has a free tier)
+provider = "claude-code"
 model = "claude-opus-5-5"
 # How hard the model thinks; Claude reads this, other providers ignore it.
 effort = "high"
-# Claude only: if the model declines, rerun on a fallback model it picks.
+# The "claude" provider only: if the model declines, rerun on a fallback model.
 fallbacks = "default"
 
 [autonomy]

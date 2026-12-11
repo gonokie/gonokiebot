@@ -44,7 +44,11 @@ jobs:
           print(f"post_as={config['autonomy']['post_as']}")
           PY
           echo "requirement=$(python3 scripts/agents.py --requirement)" >> "$GITHUB_OUTPUT"
-      - run: uv run --no-project --with "$REQUIREMENT" python scripts/review.py ${PR:+--pr "$PR"}
+          echo "provider=$(python3 scripts/agents.py --provider)" >> "$GITHUB_OUTPUT"
+      - name: install claude code
+        if: steps.config.outputs.provider == 'claude-code'
+        run: npm install --global @anthropic-ai/claude-code@2.1.341
+      - run: uv run --no-project ${REQUIREMENT:+--with "$REQUIREMENT"} python scripts/review.py ${PR:+--pr "$PR"}
         env:
           PR: ${{ inputs.pr }}
           REQUIREMENT: ${{ steps.config.outputs.requirement }}
@@ -52,6 +56,7 @@ jobs:
           GH_TOKEN: ${{ steps.config.outputs.post_as == 'me' && secrets.GONOKIE_TOKEN || steps.app.outputs.token }}
           # Opens staged contributions upstream as you: a classic token with public_repo scope.
           SHIP_TOKEN: ${{ secrets.GONOKIE_SHIP_TOKEN }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
