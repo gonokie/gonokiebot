@@ -31,8 +31,9 @@ import re
 import sys
 from pathlib import Path
 
+import lookups
 import slop_check
-from agents import AgentError, complete_json
+from agents import AgentError
 from github import GitHub, GitHubError, load_config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,8 +69,9 @@ SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "lookups": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["summary", "verdict", "confidence", "uncertain_about", "comments"],
+    "required": ["summary", "verdict", "confidence", "uncertain_about", "comments", "lookups"],
     "additionalProperties": False,
 }
 
@@ -93,6 +95,11 @@ Return JSON matching the schema:
   (path relative to the repository root, line number in the new file), with a
   severity and your confidence in that comment. Write them as {user} would:
   direct, concrete, no filler, no praise padding, no emoji.
+- lookups: files, issues or pull requests to read before a final review, or []
+  if you have what you need. The changed files in full and the repository's file
+  list are already included.
+
+{lookup_help}
 
 Guidelines:
 
@@ -128,7 +135,7 @@ def contributor_notes(gh, repo):
     return "\n\n".join(notes) or "(none)"
 
 
-def build_prompt(pr, notes, diff, upstream=None):
+def build_prompt(pr, notes, diff, upstream=None, files="", tree=""):
     target = upstream or pr["base"]["repo"]["full_name"]
     prompt = (
         f"# Pull request for {target}\n\n"
@@ -138,7 +145,12 @@ def build_prompt(pr, notes, diff, upstream=None):
     )
     if upstream:
         prompt += STAGING_NOTE.format(upstream=upstream) + "\n"
-    return prompt + f"# Diff\n\n{diff}"
+    prompt += f"# Diff\n\n{diff}"
+    if files:
+        prompt += f"\n\n# Changed files, new version in full\n\n{files}"
+    if tree:
+        prompt += f"\n\n# All files in the repository\n\n{tree}"
+    return prompt
 
 
 def slop_comments(diff, description):
@@ -374,10 +386,25 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         review = {"event": "COMMENT", "body": marker(pr["head"]["sha"]), "comments": []}
         action = "escalate"
     else:
-        system = SYSTEM.format(user=user, guidelines=read_guidelines())
-        prompt = build_prompt(pr, contributor_notes(gh, upstream or repo), diff, upstream)
+        system = SYSTEM.format(
+            user=user,
+            guidelines=read_guidelines(),
+            lookup_help=lookups.LOOKUP_HELP.format(max=lookups.MAX_LOOKUPS),
+        )
+        head_repo = pr["head"]["repo"]["full_name"] if pr["head"]["repo"] else repo
+        head_sha = pr["head"]["sha"]
+        prompt = build_prompt(
+            pr,
+            contributor_notes(gh, upstream or repo),
+            diff,
+            upstream,
+            files=lookups.changed_files(gh, pr),
+            tree=lookups.file_tree(gh, head_repo, head_sha),
+        )
         try:
-            result = complete_json(config["agent"], system, prompt, SCHEMA)
+            result = lookups.answer_with_lookups(
+                gh, config["agent"], system, prompt, SCHEMA, default_refs={head_repo: head_sha}
+            )
         except AgentError as error:
             print(f"::warning::{name}: {error}")
             return

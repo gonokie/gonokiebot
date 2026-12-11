@@ -22,6 +22,8 @@ jobs:
           # The bot looks after every repository the app is installed on.
           owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
           permission-issues: write
+          permission-contents: read
+          permission-checks: read
           permission-pull-requests: read
           permission-actions: read
           permission-vulnerability-alerts: read

@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from github import GitHub, GitHubError, load_config
 
 DASHBOARD = "dashboard"
+PUSH_LIMIT = 10
+FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
 STATE = re.compile(r"<!-- gonokie-bot-state (.*?) -->", re.DOTALL)
 
 PR_QUERY = """
@@ -132,12 +134,60 @@ def needs_you_issues(gh, bot_repo):
     return list(gh.paginate(f"/repos/{bot_repo}/issues", state="open", labels="needs-you"))
 
 
+def recent_pushes(gh, user, limit=PUSH_LIMIT):
+    """Your latest public push to each branch, newest first, from your public events."""
+    seen = set()
+    pushes = []
+    for event in gh.get(f"/users/{user}/events/public", per_page=100):
+        if event["type"] != "PushEvent":
+            continue
+        repo = event["repo"]["name"]
+        branch = event["payload"]["ref"].removeprefix("refs/heads/")
+        if (repo, branch) in seen:
+            continue
+        seen.add((repo, branch))
+        pushes.append(
+            {"repo": repo, "branch": branch, "sha": event["payload"]["head"], "at": event["created_at"]}
+        )
+        if len(pushes) == limit:
+            break
+    return pushes
+
+
+def commit_ci(check_runs):
+    """One word for a commit's checks: failure, pending, success or none."""
+    if not check_runs:
+        return "none"
+    if any(run["conclusion"] in FAILED for run in check_runs):
+        return "failure"
+    if any(run["status"] != "completed" for run in check_runs):
+        return "pending"
+    return "success"
+
+
+def describe_push(gh, push):
+    """Adds the commit's first line and its CI result to a push."""
+    try:
+        commit = gh.get(f"/repos/{push['repo']}/commits/{push['sha']}")
+        runs = gh.get(f"/repos/{push['repo']}/commits/{push['sha']}/check-runs", per_page=100)["check_runs"]
+    except GitHubError:
+        return {**push, "title": "(commit no longer available)", "ci": "unknown"}
+    return {**push, "title": commit["commit"]["message"].splitlines()[0], "ci": commit_ci(runs)}
+
+
 def link(text, url):
     return f"[{text}]({url})"
 
 
-def render(now, prs, pr_problems, repos, repo_problems, needs_you):
+def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
     attention = []
+    for push in pushes:
+        if push["ci"] == "failure":
+            where = f"{push['repo']}:{push['branch']}"
+            url = f"https://github.com/{push['repo']}/commit/{push['sha']}"
+            attention.append(
+                (f"push:{where}|{push['sha']}", link(where, url), "ci failing on your latest push")
+            )
     for pr in prs:
         for flag in pr_problems[pr["url"]]:
             ref = f"{pr['repository']['nameWithOwner']}#{pr['number']}"
@@ -178,6 +228,19 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you):
                 f"| {link(ref, pr['url'])}{draft}<br>{title} | {ci_state(pr)} | {review} | {pr['updatedAt'][:10]} |"
             )
 
+    lines += ["", f"## recent pushes ({len(pushes)})", ""]
+    if pushes:
+        lines += ["| when | branch | latest commit | ci |", "| --- | --- | --- | --- |"]
+        for push in pushes:
+            url = f"https://github.com/{push['repo']}/commit/{push['sha']}"
+            title = push["title"].replace("|", "\\|")
+            when = push["at"][5:16].replace("T", " ")
+            lines.append(
+                f"| {when} | {push['repo']}:{push['branch']} | {link(push['sha'][:7], url)} {title} | {push['ci']} |"
+            )
+    else:
+        lines.append("no public pushes recently.")
+
     lines += ["", f"## my repositories ({len(repos)})", ""]
     lines += ["| repository | status |", "| --- | --- |"]
     for repo in repos:
@@ -209,7 +272,10 @@ def collect(gh, config, now, bot_repo):
         flags += [Flag(f"alerts:{text.split(':')[0]}", text) for text in alert_counts(gh, repo["full_name"])]
         if flags:
             repo_problems[repo["full_name"]] = flags
-    return render(now, prs, pr_problems, repos, repo_problems, needs_you_issues(gh, bot_repo))
+    pushes = sorted(
+        (describe_push(gh, push) for push in recent_pushes(gh, user)), key=lambda p: p["at"], reverse=True
+    )
+    return render(now, prs, pr_problems, repos, repo_problems, needs_you_issues(gh, bot_repo), pushes)
 
 
 def find_dashboard(gh, bot_repo):

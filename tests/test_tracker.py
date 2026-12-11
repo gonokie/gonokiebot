@@ -66,5 +66,29 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("merge conflict", body)
 
 
+class PushTests(unittest.TestCase):
+    def test_commit_ci_summary(self):
+        done = {"status": "completed", "conclusion": "success"}
+        self.assertEqual(tracker.commit_ci([]), "none")
+        self.assertEqual(tracker.commit_ci([done]), "success")
+        self.assertEqual(tracker.commit_ci([done, {"status": "in_progress", "conclusion": None}]), "pending")
+        self.assertEqual(
+            tracker.commit_ci([done, {"status": "completed", "conclusion": "failure"}]), "failure"
+        )
+
+    def test_failing_push_needs_you(self):
+        push = {"repo": "gonokie/app", "branch": "main", "sha": "abc1234def", "at": "2026-12-11T10:00:00Z"}
+        body, attention = tracker.render(
+            NOW, [], {}, [], {}, [], [{**push, "title": "Fix it", "ci": "failure"}]
+        )
+        self.assertIn("ci failing on your latest push", body)
+        self.assertEqual(len(attention), 1)
+        body, attention = tracker.render(
+            NOW, [], {}, [], {}, [], [{**push, "title": "Fix it", "ci": "success"}]
+        )
+        self.assertEqual(attention, {})
+        self.assertIn("gonokie/app:main", body)
+
+
 if __name__ == "__main__":
     unittest.main()

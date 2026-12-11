@@ -6,8 +6,9 @@ Actions and acts through a GitHub App, so everything it does shows up as
 
 | job | when | what it does |
 | --- | --- | --- |
-| [tracker](.github/workflows/tracker.yml) | hourly | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. |
+| [tracker](.github/workflows/tracker.yml) | hourly | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. |
 | [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. |
+| [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
 | [fork sync](.github/workflows/fork-sync.yml) | hourly | Brings your forks' default branches up to date with upstream. |
 | [checks](.github/workflows/checks.yml) | on each pull request, in repositories that opt in | Lint, format, unit tests with coverage, the slop check, and security scans: zizmor (workflows), gitleaks (leaked secrets), osv-scanner (vulnerable dependencies). |
 
@@ -67,35 +68,83 @@ adding another provider means adding one function there.
 
 ## Setup
 
-1. **Create the GitHub App** at Settings → Developer settings → GitHub Apps →
-   New GitHub App. Name it `gonokie-bot`, turn the webhook off, allow
-   installation on this account only, and grant these repository permissions:
+### 1. Create the GitHub App
 
-   | permission | access | used by |
-   | --- | --- | --- |
-   | Actions | read | tracker (CI runs) |
-   | Contents | read and write | fork sync, review |
-   | Workflows | read and write | fork sync (upstream workflow changes) |
-   | Issues | read and write | dashboard, needs-you issues |
-   | Pull requests | read and write | review |
-   | Dependabot alerts | read | tracker |
-   | Code scanning alerts | read | tracker |
-   | Secret scanning alerts | read | tracker |
+Go to <https://github.com/settings/apps/new> and fill in:
 
-2. **Generate a private key** on the app's page, and **install the app** on
-   all your repositories.
-3. In this repository's settings, add the variable `GONOKIE_BOT_CLIENT_ID`
-   (the app's client ID) and the secrets `GONOKIE_BOT_PRIVATE_KEY` (the key
-   file's contents) and `ANTHROPIC_API_KEY`, plus `GONOKIE_SHIP_TOKEN` to ship
-   contributions (see above).
-4. To have reviews appear as you rather than the app, set `post_as = "me"` and
-   add a fine-grained token with pull request and issue write access as the
-   `GONOKIE_TOKEN` secret.
-5. To run the checks in another repository, copy
-   [templates/bot.yml](templates/bot.yml) to its `.github/workflows/`, and
-   [templates/zizmor.yml](templates/zizmor.yml) to its root. For deeper
-   security analysis, also turn on CodeQL's default setup in that repository's
-   Settings → Code security; its alerts appear on the dashboard.
+- **GitHub App name:** `gonokie-bot` (names are global; if it is taken, pick another)
+- **Description:** `A bot for @gonokie`
+- **Homepage URL:** `https://github.com/gonokie/gonokie-bot`
+- **Webhook:** untick **Active**; the bot runs on a schedule and needs no webhook
+- **Repository permissions:**
+
+  | permission | access | used by |
+  | --- | --- | --- |
+  | Actions | read | tracker (CI runs) |
+  | Checks | read | tracker (CI on your pushes) |
+  | Contents | read and write | fork sync; reading files for reviews and answers |
+  | Workflows | read and write | fork sync (upstream workflow changes) |
+  | Issues | read and write | dashboard, needs-you issues, answers |
+  | Pull requests | read and write | reviews |
+  | Dependabot alerts | read | tracker |
+  | Code scanning alerts | read | tracker |
+  | Secret scanning alerts | read | tracker |
+
+  Metadata: read is added automatically. Leave everything else at no access.
+- **Where can this GitHub App be installed?** Only on this account
+
+Then press **Create GitHub App**.
+
+### 2. Note the client ID and make a private key
+
+On the app's settings page (<https://github.com/settings/apps/gonokie-bot>):
+
+- Under **About**, copy the **Client ID** (it starts with `Iv`). Not the App ID.
+- Under **Private keys**, press **Generate a private key**. A `.pem` file downloads.
+
+### 3. Install the app
+
+In the app's left sidebar choose **Install App**, then **Install** next to your
+account, and pick **All repositories** (so new repositories and forks are
+covered too).
+
+### 4. Add the variable and secrets
+
+Open <https://github.com/gonokie/gonokie-bot/settings/secrets/actions>:
+
+| name | tab | value |
+| --- | --- | --- |
+| `GONOKIE_BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 2 |
+| `GONOKIE_BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
+| `ANTHROPIC_API_KEY` | **Secrets** | a key from the Claude Console: <https://platform.claude.com/settings/keys> (needs credits on the account) |
+| `GONOKIE_SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |
+
+Or from a terminal, which keeps the values out of your clipboard history:
+
+```console
+gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokie-bot
+gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokie-bot < ~/Downloads/gonokie-bot.*.private-key.pem
+gh secret set ANTHROPIC_API_KEY -R gonokie/gonokie-bot
+```
+
+Delete the downloaded `.pem` file afterwards; GitHub keeps only its public half,
+and you can always generate a new key.
+
+**GONOKIE_SHIP_TOKEN** lets the bot open upstream pull requests as you. Create
+it at <https://github.com/settings/tokens/new> (Tokens (classic)): note
+`gonokie-bot ship`, an expiration such as 90 days, and only the
+**public_repo** scope. Without it the bot posts a link for you to open the pull
+request yourself.
+
+### 5. Optional
+
+- **Reviews as you:** set `post_as = "me"` in config.toml and add a fine-grained
+  token with pull request and issue write access as the `GONOKIE_TOKEN` secret.
+- **Checks in your other repositories:** copy [templates/bot.yml](templates/bot.yml)
+  to their `.github/workflows/`, and [templates/zizmor.yml](templates/zizmor.yml)
+  to their root.
+- **CodeQL:** turn on its default setup in each repository's Settings → Code
+  security; its alerts appear on the dashboard.
 
 ## Running locally
 

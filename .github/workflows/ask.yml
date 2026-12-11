@@ -1,0 +1,49 @@
+name: ask
+
+on:
+  issues:
+    types: [opened]
+  # Safe here: only your own comments run the job (see the `if` below), it checks
+  # out this repository's default branch, and comment text only reaches the AI,
+  # never a shell.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: ask-${{ github.event.issue.number }}
+
+jobs:
+  answer:
+    # Only your own issues and comments are answered, which also keeps the bot
+    # from answering itself.
+    if: github.event.sender.login == github.repository_owner && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          # Lookups may read any repository the app is installed on.
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - id: config
+        run: echo "requirement=$(python3 scripts/agents.py --requirement)" >> "$GITHUB_OUTPUT"
+      - run: uv run --no-project --with "$REQUIREMENT" python scripts/ask.py
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REQUIREMENT: ${{ steps.config.outputs.requirement }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

@@ -57,9 +57,9 @@ class GitHub:
     def get(self, path, **params):
         return self.request("GET", path, **params)
 
-    def get_text(self, path, accept):
+    def get_text(self, path, accept, **params):
         """A response in another media type, such as a pull request's diff."""
-        return self.request("GET", path, accept=accept)
+        return self.request("GET", path, accept=accept, **params)
 
     def post(self, path, body):
         return self.request("POST", path, body)
