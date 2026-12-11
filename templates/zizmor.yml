@@ -1,0 +1,7 @@
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Your own reusable workflows may follow a branch.
+        "gonokie/*": ref-pin
+        "*": hash-pin

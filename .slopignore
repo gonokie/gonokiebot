@@ -1,0 +1,3 @@
+scripts/slop_check.py
+tests/test_slop_check.py
+GUIDELINES.md

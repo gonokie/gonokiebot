@@ -1,0 +1,203 @@
+# Lint, tests, slop and security checks, called from other repositories:
+#
+#   jobs:
+#     checks:
+#       uses: gonokie/gonokie-bot/.github/workflows/checks.yml@main
+#       permissions:
+#         contents: read
+#
+# Each language job runs only when the repository has that language's manifest.
+name: checks
+
+on:
+  workflow_call:
+    inputs:
+      bot-ref:
+        description: "Branch or commit of gonokie-bot to take the slop check from"
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      python: ${{ steps.detect.outputs.python }}
+      rust: ${{ steps.detect.outputs.rust }}
+      go: ${{ steps.detect.outputs.go }}
+      node: ${{ steps.detect.outputs.node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: detect
+        run: |
+          has() { for f in "$@"; do [ -e "$f" ] && { echo true; return; }; done; echo false; }
+          {
+            echo "python=$(has pyproject.toml setup.py requirements.txt)"
+            echo "rust=$(has Cargo.toml)"
+            echo "go=$(has go.mod)"
+            echo "node=$(has package.json)"
+          } >> "$GITHUB_OUTPUT"
+
+  slop:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gonokie/gonokie-bot
+          ref: ${{ inputs.bot-ref }}
+          path: .gonokie-bot
+          persist-credentials: false
+      - name: slop check
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          script=.gonokie-bot/scripts/slop_check.py
+          if [ -n "$BASE_REF" ]; then
+            python3 "$script" --base "origin/$BASE_REF"
+          else
+            python3 "$script"
+          fi
+
+  python:
+    needs: detect
+    if: needs.detect.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: lint
+        run: uvx ruff check --output-format=github .
+      - name: format
+        run: uvx ruff format --check .
+      - name: tests
+        run: |
+          if [ -f pyproject.toml ]; then
+            run=(uv run --with pytest --with pytest-cov)
+          elif [ -f requirements.txt ]; then
+            run=(uv run --no-project --with-requirements requirements.txt --with pytest --with pytest-cov)
+          else
+            run=(uv run --no-project --with pytest --with pytest-cov)
+          fi
+          status=0
+          "${run[@]}" pytest -q --cov --cov-report=term-missing || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "::warning::no tests found; add some under tests/"
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+
+  rust:
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: format
+        run: cargo fmt --all --check
+      - name: lint
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: tests
+        run: cargo test --workspace --all-features
+
+  go:
+    needs: detect
+    if: needs.detect.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: format
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "not gofmt-formatted:"; echo "$unformatted"; exit 1; fi
+      - name: vet
+        run: go vet ./...
+      - name: tests
+        run: go test -race -cover ./...
+
+  node:
+    needs: detect
+    if: needs.detect.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+      - name: install
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
+          elif [ -f package-lock.json ]; then npm ci
+          else npm install --no-audit --no-fund
+          fi
+      - name: lint
+        run: npm run --if-present lint
+      - name: types
+        run: |
+          if [ -f tsconfig.json ] && [ -x node_modules/.bin/tsc ]; then node_modules/.bin/tsc --noEmit; fi
+      - name: tests
+        run: npm test --if-present
+
+  security:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: workflow audit (zizmor)
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: install scanners
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+      - name: leaked secrets (gitleaks)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then range="origin/$BASE_REF..HEAD"; else range="HEAD"; fi
+          gitleaks git --redact --no-banner --log-opts="$range" .
+      - name: vulnerable dependencies (osv-scanner)
+        run: |
+          status=0
+          osv-scanner scan source --recursive . || status=$?
+          # 128 means no lockfiles or manifests were found, so there is nothing to scan.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 128 ]; then exit "$status"; fi

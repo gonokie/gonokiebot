@@ -1,0 +1,55 @@
+name: review
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Review only this pull request, as owner/repo#number"
+        required: false
+        type: string
+
+permissions: {}
+
+# One review run at a time, so a pull request is never reviewed twice.
+concurrency:
+  group: review
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          # The bot looks after every repository the app is installed on.
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+          permission-contents: read
+          permission-pull-requests: write
+          permission-issues: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - id: config
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import tomllib
+          config = tomllib.load(open("config.toml", "rb"))
+          print(f"post_as={config['autonomy']['post_as']}")
+          PY
+          echo "requirement=$(python3 scripts/agents.py --requirement)" >> "$GITHUB_OUTPUT"
+      - run: uv run --no-project --with "$REQUIREMENT" python scripts/review.py ${PR:+--pr "$PR"}
+        env:
+          PR: ${{ inputs.pr }}
+          REQUIREMENT: ${{ steps.config.outputs.requirement }}
+          # Reviews post as the app, or as you when config.toml says post_as = "me".
+          GH_TOKEN: ${{ steps.config.outputs.post_as == 'me' && secrets.GONOKIE_TOKEN || steps.app.outputs.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

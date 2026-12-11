@@ -1,0 +1,16 @@
+# Copy to .github/workflows/bot.yml in any of your repositories to run
+# gonokie-bot's lint, test, slop and security checks on every pull request.
+name: bot
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  checks:
+    uses: gonokie/gonokie-bot/.github/workflows/checks.yml@main
+    permissions:
+      contents: read

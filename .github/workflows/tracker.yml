@@ -1,0 +1,35 @@
+name: tracker
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tracker
+
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          # The bot looks after every repository the app is installed on.
+          owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
+          permission-issues: write
+          permission-pull-requests: read
+          permission-actions: read
+          permission-vulnerability-alerts: read
+          permission-security-events: read
+          permission-secret-scanning-alerts: read
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/tracker.py
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}

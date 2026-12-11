@@ -1,0 +1,38 @@
+# Settings for gonokie-bot. The scripts in scripts/ read this file.
+
+# Whose pull requests and repositories the bot tracks.
+user = "gonokie"
+
+[tracker]
+# Upstream pull requests with no activity for this many days are marked quiet.
+quiet_days = 14
+# Repositories left out of the "my repos" table, such as archived experiments.
+skip_repos = []
+
+[fork_sync]
+# Forks that keep their own history and must not be synced with upstream.
+exclude = []
+
+[agent]
+# Which AI the bot thinks with. Switching is a config change: set provider to
+# "claude", "openai" or "gemini", set a model that provider offers, and add
+# that provider's API key as a repository secret (ANTHROPIC_API_KEY,
+# OPENAI_API_KEY or GEMINI_API_KEY).
+provider = "claude"
+model = "claude-opus-5-5"
+# How hard the model thinks; Claude reads this, other providers ignore it.
+effort = "high"
+# Claude only: if the model declines, rerun on a fallback model it picks.
+fallbacks = "default"
+
+[autonomy]
+# Who the bot's reviews appear from: "app" (gonokie-bot[bot]) or "me" (your
+# account, through a fine-grained token saved as the GONOKIE_TOKEN secret).
+post_as = "app"
+# The agent rates its confidence from 0 to 1. At or above this it acts on its
+# own; below it, it opens a "needs you" issue with its draft instead.
+act_threshold = 0.8
+# Pull requests by these authors are not reviewed.
+skip_authors = ["dependabot[bot]", "renovate[bot]"]
+# Larger diffs go to you rather than being reviewed in part.
+max_diff_chars = 300000
