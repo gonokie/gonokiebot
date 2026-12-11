@@ -46,6 +46,18 @@ class SlopCheckTests(unittest.TestCase):
         self.assertEqual([f.rule for f in slop_check.check_path("src/app.py.orig")], ["SLOP009"])
         self.assertEqual(slop_check.check_path("src/app.py"), [])
 
+    def test_diff_findings_carry_new_file_line_numbers(self):
+        diff = (
+            "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+            "@@ -1,3 +1,4 @@\n def f():\n-    return 1\n+    breakpoint()\n+    return 2\n x = 1\n"
+        )
+        found = [(f.path, f.line, f.rule) for f in slop_check.check_diff(diff)]
+        self.assertEqual(found, [("app.py", 2, "SLOP004")])
+
+    def test_description_text(self):
+        found = slop_check.check_text("description.md", "Fixes the parser.\n\nI hope this helps!")
+        self.assertEqual([(f.line, f.rule) for f in found], [(3, "SLOP001")])
+
     def test_ignore_globs(self):
         self.assertTrue(slop_check.ignored("tests/test_slop_check.py", ["tests/test_slop_*.py"]))
         self.assertFalse(slop_check.ignored("src/app.py", ["tests/*"]))

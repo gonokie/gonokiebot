@@ -50,6 +50,8 @@ jobs:
           REQUIREMENT: ${{ steps.config.outputs.requirement }}
           # Reviews post as the app, or as you when config.toml says post_as = "me".
           GH_TOKEN: ${{ steps.config.outputs.post_as == 'me' && secrets.GONOKIE_TOKEN || steps.app.outputs.token }}
+          # Opens staged contributions upstream as you: a classic token with public_repo scope.
+          SHIP_TOKEN: ${{ secrets.GONOKIE_SHIP_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

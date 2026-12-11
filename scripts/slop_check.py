@@ -188,11 +188,10 @@ def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
 
-def added_lines(base):
-    """Yield (path, line number, text) for each line added since base."""
+def parse_diff(diff):
+    """Yield (path, line number, text) for each line a unified diff adds."""
     path = None
     number = 0
-    diff = git("diff", "--unified=0", "--no-color", "--diff-filter=AMR", f"{base}...HEAD")
     for line in diff.splitlines():
         if line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else None
@@ -201,6 +200,29 @@ def added_lines(base):
         elif line.startswith("+") and path is not None:
             yield path, number, line[1:]
             number += 1
+        elif line.startswith(" "):
+            number += 1
+
+
+def added_lines(base):
+    """Yield (path, line number, text) for each line added since base."""
+    yield from parse_diff(git("diff", "--unified=0", "--no-color", "--diff-filter=AMR", f"{base}...HEAD"))
+
+
+def check_diff(diff):
+    """Findings for the files and lines a unified diff adds, such as a pull request's diff."""
+    paths = re.findall(r"^\+\+\+ b/(.+)$", diff, re.MULTILINE)
+    findings = [f for path in paths for f in check_path(path)]
+    for path, number, text in parse_diff(diff):
+        findings.extend(check_line(path, number, text))
+    return findings
+
+
+def check_text(name, text):
+    """Findings for prose, such as a pull request's description; name should end in .md."""
+    return [
+        f for number, line in enumerate(text.splitlines(), start=1) for f in check_line(name, number, line)
+    ]
 
 
 def all_lines(paths):

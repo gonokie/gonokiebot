@@ -5,6 +5,7 @@ import review
 CONFIG = {
     "user": "gonokie",
     "autonomy": {"post_as": "app", "act_threshold": 0.8, "skip_authors": [], "max_diff_chars": 1000},
+    "ship": {"hold": ["prefix-dev/pixi"]},
 }
 
 
@@ -61,6 +62,40 @@ class DecideTests(unittest.TestCase):
         config = {**CONFIG, "autonomy": {**CONFIG["autonomy"], "post_as": "me"}}
         action, _, payload = review.decide(result("approve"), pr(), config)
         self.assertEqual((action, payload["event"]), ("act", "COMMENT"))
+
+
+class ShipTests(unittest.TestCase):
+    def test_confident_pass_ships_unless_held(self):
+        passed = result("approve")
+        self.assertTrue(review.should_ship("act", passed, "astral-sh/ruff", CONFIG))
+        self.assertFalse(review.should_ship("act", passed, "prefix-dev/pixi", CONFIG))
+        self.assertFalse(review.should_ship("escalate", passed, "astral-sh/ruff", CONFIG))
+        self.assertFalse(review.should_ship("act", result("comment"), "astral-sh/ruff", CONFIG))
+        self.assertFalse(review.should_ship("act", passed, None, CONFIG))
+
+    def test_only_you_can_ask_to_ship(self):
+        mine = {"user": {"login": "gonokie"}, "body": "/ship"}
+        theirs = {"user": {"login": "stranger"}, "body": "/ship"}
+        chatter = {"user": {"login": "gonokie"}, "body": "will /ship later"}
+        self.assertTrue(review.ship_requested([theirs, mine], "gonokie"))
+        self.assertFalse(review.ship_requested([theirs, chatter], "gonokie"))
+
+    def test_slop_blocks_approval(self):
+        blocker = {"path": "a.py", "line": 1, "severity": "blocker", "body": "SLOP004", "confidence": 1.0}
+        changed = review.apply_slop(result("approve"), [blocker], ["description line 2: chat residue"])
+        self.assertEqual(changed["verdict"], "request_changes")
+        self.assertIn("own words", changed["summary"])
+        self.assertIs(review.apply_slop(result("approve"), [], [])["verdict"], "approve")
+
+    def test_staging_prompt_names_the_upstream_project(self):
+        pr_data = {
+            "base": {"repo": {"full_name": "gonokie/ruff"}},
+            "title": "t",
+            "user": {"login": "gonokie"},
+        }
+        prompt = review.build_prompt(pr_data, "(none)", "diff", upstream="astral-sh/ruff")
+        self.assertIn("submitted to astral-sh/ruff", prompt)
+        self.assertIn("Contributor notes for astral-sh/ruff", prompt)
 
 
 if __name__ == "__main__":

@@ -36,3 +36,10 @@ act_threshold = 0.8
 skip_authors = ["dependabot[bot]", "renovate[bot]"]
 # Larger diffs go to you rather than being reviewed in part.
 max_diff_chars = 300000
+
+[ship]
+# Staging pull requests in your forks are opened upstream, as you, when the
+# review passes confidently or when you comment "/ship" on them. Upstream
+# projects listed here wait for "/ship" even after a pass, for projects that
+# want a maintainer to agree before any pull request is opened.
+hold = ["prefix-dev/pixi"]
