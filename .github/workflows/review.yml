@@ -42,12 +42,24 @@ jobs:
           import tomllib
           config = tomllib.load(open("config.toml", "rb"))
           print(f"post_as={config['autonomy']['post_as']}")
+          print(f"codegraph={str(config['codegraph']['enabled']).lower()}")
           PY
           echo "requirement=$(python3 scripts/agents.py --requirement)" >> "$GITHUB_OUTPUT"
           echo "provider=$(python3 scripts/agents.py --provider)" >> "$GITHUB_OUTPUT"
       - name: install claude code
         if: steps.config.outputs.provider == 'claude-code'
         run: npm install --global @anthropic-ai/claude-code@2.1.341
+      - name: install gortex
+        if: steps.config.outputs.codegraph == 'true'
+        # A pinned release, checked against its published checksum before it runs.
+        env:
+          VERSION: v0.64.13
+          SHA256: 757f85057f7feca8a4b0d4cd15d1b1e5a0008d89ad6dada56490961e96e2b996
+        run: |
+          curl -fsSL -o gortex.tar.gz "https://github.com/zzet/gortex/releases/download/$VERSION/gortex_linux_amd64.tar.gz"
+          echo "$SHA256  gortex.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/gortex" && tar -xzf gortex.tar.gz -C "$RUNNER_TEMP/gortex" gortex && rm gortex.tar.gz
+          echo "$RUNNER_TEMP/gortex" >> "$GITHUB_PATH"
       - run: uv run --no-project ${REQUIREMENT:+--with "$REQUIREMENT"} python scripts/review.py ${PR:+--pr "$PR"}
         env:
           PR: ${{ inputs.pr }}

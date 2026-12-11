@@ -2,7 +2,7 @@
 
 A bot for [@gonokie](https://github.com/gonokie). It runs on scheduled GitHub
 Actions and acts through a GitHub App, so everything it does shows up as
-`gonokie-bot[bot]` (or as you, if you choose).
+`gonokiebot[bot]` (or as you, if you choose).
 
 | job | when | what it does |
 | --- | --- | --- |
@@ -67,6 +67,14 @@ typical pull request it cut the prompt by 82%, with the same findings:
 - **Caching.** A lookup round reuses the first round from the cache: Claude Code
   resumes its session, and the Claude API caches the opening of the request.
 
+- **A code graph.** Each pull request's head commit is indexed with
+  [gortex](https://github.com/zzet/gortex), so the agent can ask for one
+  function's source (`source:Name`), its callers (`callers:Name`), its usages
+  (`usages:Name`) or where it is defined (`symbol:Name`) instead of whole files.
+  On the same pull request this cut the lookup round from about 24K tokens to
+  about 9K. Indexing takes a minute or two on a large repository; set
+  `enabled = false` under `[codegraph]` to turn it off.
+
 The agent can look up anything left out. Limits live under `[budget]` in
 config.toml, and every run's token use is printed in its log and job summary.
 
@@ -91,7 +99,7 @@ adding another provider means adding one function there.
 
 Go to <https://github.com/settings/apps/new> and fill in:
 
-- **GitHub App name:** `gonokie-bot` (names are global; if it is taken, pick another)
+- **GitHub App name:** `gonokiebot` (names are global; if it is taken, pick another)
 - **Description:** `A bot for @gonokie`
 - **Homepage URL:** `https://github.com/gonokie/gonokiebot`
 - **Webhook:** untick **Active**; the bot runs on a schedule and needs no webhook
@@ -116,7 +124,7 @@ Then press **Create GitHub App**.
 
 ### 2. Note the client ID and make a private key
 
-On the app's settings page (<https://github.com/settings/apps/gonokie-bot>):
+On the app's settings page (<https://github.com/settings/apps/gonokiebot>):
 
 - Under **About**, copy the **Client ID** (it starts with `Iv`). Not the App ID.
 - Under **Private keys**, press **Generate a private key**. A `.pem` file downloads.
@@ -143,7 +151,7 @@ Or from a terminal, which keeps the values out of your clipboard history:
 
 ```console
 gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokiebot
-gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokiebot < ~/Downloads/gonokie-bot.*.private-key.pem
+gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokiebot < ~/Downloads/gonokiebot.*.private-key.pem
 gh secret set CLAUDE_CODE_OAUTH_TOKEN -R gonokie/gonokiebot
 ```
 
@@ -152,7 +160,7 @@ and you can always generate a new key.
 
 **GONOKIE_SHIP_TOKEN** lets the bot open upstream pull requests as you. Create
 it at <https://github.com/settings/tokens/new> (Tokens (classic)): note
-`gonokie-bot ship`, an expiration such as 90 days, and only the
+`gonokiebot ship`, an expiration such as 90 days, and only the
 **public_repo** scope. Without it the bot posts a link for you to open the pull
 request yourself.
 

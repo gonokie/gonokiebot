@@ -31,6 +31,7 @@ import re
 import sys
 from pathlib import Path
 
+import codegraph
 import context
 import lookups
 import slop_check
@@ -428,11 +429,11 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         review = {"event": "COMMENT", "body": marker(pr["head"]["sha"]), "comments": []}
         action = "escalate"
     else:
-        system = SYSTEM.format(
-            user=user,
-            guidelines=read_guidelines(),
-            lookup_help=lookups.LOOKUP_HELP.format(max=lookups.MAX_LOOKUPS),
-        )
+        graph = codegraph.CodeGraph.open(os.environ.get("GH_TOKEN"), head_repo, head_sha, config["codegraph"])
+        lookup_help = lookups.LOOKUP_HELP.format(max=lookups.MAX_LOOKUPS)
+        if graph:
+            lookup_help += "\n" + codegraph.HELP
+        system = SYSTEM.format(user=user, guidelines=read_guidelines(), lookup_help=lookup_help)
         notes = context.limit(contributor_notes(gh, upstream or repo), budget["notes_chars"], "the notes")
         prompt = build_prompt(
             pr,
@@ -445,11 +446,14 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         )
         try:
             result = lookups.answer_with_lookups(
-                gh, config["agent"], system, prompt, SCHEMA, default_refs={head_repo: head_sha}
+                gh, config["agent"], system, prompt, SCHEMA, default_refs={head_repo: head_sha}, graph=graph
             )
         except AgentError as error:
             print(f"::warning::{name}: {error}")
             return
+        finally:
+            if graph:
+                graph.close()
         result = apply_slop(result, *slop_comments(diff, pr.get("body") or ""))
         action, reasons, review = decide(result, pr, config)
 

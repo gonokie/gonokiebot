@@ -14,6 +14,7 @@ the agent sees, so it never mistakes a partial view for the whole.
 
 import re
 
+import codegraph
 from agents import complete_json
 from github import GitHubError
 
@@ -60,7 +61,7 @@ def read_thread(gh, repo, number):
     return "\n\n".join(parts)
 
 
-def fetch(gh, requests, default_refs=None):
+def fetch(gh, requests, default_refs=None, graph=None):
     """The lookups' contents as one markdown block, within the size limits."""
     default_refs = default_refs or {}
     blocks = []
@@ -69,6 +70,13 @@ def fetch(gh, requests, default_refs=None):
         request = request.strip()
         if index >= MAX_LOOKUPS:
             blocks.append(f"===== {request} =====\n[skipped: only {MAX_LOOKUPS} lookups are allowed]")
+            continue
+        if graph and codegraph.is_graph_request(request):
+            text = graph.lookup(request)
+            if used + len(text) > TOTAL_LIMIT:
+                text = "[skipped: the lookups' total size limit was reached]"
+            used += len(text)
+            blocks.append(f"===== {request} =====\n{text}")
             continue
         match = REF.fullmatch(request)
         if match is None:
@@ -91,12 +99,12 @@ def fetch(gh, requests, default_refs=None):
     return "\n\n".join(blocks)
 
 
-def answer_with_lookups(gh, agent, system, prompt, schema, default_refs=None):
+def answer_with_lookups(gh, agent, system, prompt, schema, default_refs=None, graph=None):
     """Ask the agent; if it lists lookups, fetch them and ask once more with the results."""
     result = complete_json(agent, system, prompt, schema)
     if not result.get("lookups"):
         return result
-    found = fetch(gh, result["lookups"], default_refs)
+    found = fetch(gh, result["lookups"], default_refs, graph)
     # The first prompt goes again as its own part, so it can be read from the cache.
     follow_up = (
         f"# Lookups you asked for\n\n{found}\n\n"
