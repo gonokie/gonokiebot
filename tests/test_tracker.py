@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import unittest
 
 import tracker
@@ -83,6 +84,9 @@ class DashboardTests(unittest.TestCase):
         flags = {"gonokie/r1": [tracker.Flag("ci:CI", "CI workflow failing")]}
         body, _ = tracker.render(NOW, [], {}, repos, flags, [])
         self.assertIn("2 of 3 repositories healthy", body)
+        state = json.loads(tracker.STATE.search(body).group(1))
+        self.assertEqual(state["summary"]["healthy"], 2)
+        self.assertEqual(state["summary"]["repos"], 3)
         self.assertIn("<summary>✅ 2 healthy", body)
         self.assertIn("| [gonokie/r1](https://github.com/gonokie/r1) | 🔴 CI workflow failing |", body)
 

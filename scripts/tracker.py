@@ -350,7 +350,17 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
         ),
     ]
     keys = sorted(key for key, _, _ in attention)
-    lines += ["", f"<!-- gonokie-bot-state {json.dumps({'attention': keys})} -->"]
+    # The counts are also read by the profile README (gonokie/gonokie, scripts/live.py).
+    summary = {
+        "needs_you": len(rows),
+        "open_prs": len(prs),
+        "drafts": drafts,
+        "healthy": len(healthy),
+        "repos": len(repos),
+        "updated": f"{now:%Y-%m-%dT%H:%MZ}",
+    }
+    state = json.dumps({"attention": keys, "summary": summary})
+    lines += ["", f"<!-- gonokie-bot-state {state} -->"]
     return "\n".join(lines), {key: (where, what) for key, where, what in attention}
 
 
