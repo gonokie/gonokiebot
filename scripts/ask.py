@@ -16,7 +16,7 @@ import sys
 
 import lookups
 from agents import AgentError
-from github import GitHub, GitHubError, load_config
+from github import GitHub, GitHubError, load_config, quiet_refs
 from review import report_usage
 
 ASK = "ask"
@@ -109,7 +109,7 @@ def main(argv=None):
     if args.dry_run:
         print(result["answer"])
         return 0
-    gh.post(f"/repos/{repo}/issues/{number}/comments", {"body": result["answer"]})
+    gh.post(f"/repos/{repo}/issues/{number}/comments", {"body": quiet_refs(result["answer"])})
     if ASK not in labels:
         try:
             gh.post(f"/repos/{repo}/issues/{number}/labels", {"labels": [ASK]})

@@ -36,7 +36,7 @@ import context
 import lookups
 import slop_check
 from agents import AgentError, usage_report
-from github import GitHub, GitHubError, load_config
+from github import GitHub, GitHubError, load_config, quiet_refs
 
 ROOT = Path(__file__).resolve().parent.parent
 NEEDS_YOU = "needs-you"
@@ -364,7 +364,11 @@ def escalate(gh, bot_repo, config, pr, reasons, review):
         pass  # the label already exists
     return gh.post(
         f"/repos/{bot_repo}/issues",
-        {"title": f"needs you: {repo}#{pr['number']} {pr['title']}", "body": body, "labels": [NEEDS_YOU]},
+        {
+            "title": f"needs you: {repo} pull {pr['number']}: {pr['title']}",
+            "body": quiet_refs(body),
+            "labels": [NEEDS_YOU],
+        },
     )
 
 
@@ -391,7 +395,7 @@ def ship(gh, ship_gh, config, pr, upstream):
             },
         )
         url = created["html_url"]
-    comment(gh, pr, f"Shipped: {url}")
+    comment(gh, pr, quiet_refs(f"Shipped: {url}"))
     gh.patch(f"/repos/{pr['base']['repo']['full_name']}/pulls/{pr['number']}", {"state": "closed"})
     return url
 

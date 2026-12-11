@@ -19,7 +19,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 
-from github import GitHub, GitHubError, load_config
+from github import GitHub, GitHubError, load_config, quiet_refs
 
 DASHBOARD = "dashboard"
 PUSH_LIMIT = 10
@@ -410,9 +410,10 @@ def render(now, prs, pr_problems, repos, repo_problems, needs_you, pushes=()):
         "repos": len(repos),
         "updated": f"{now:%Y-%m-%dT%H:%MZ}",
     }
+    # The state marker keeps its keys exactly as before, so known problems stay known.
     state = json.dumps({"attention": keys, "summary": summary})
-    lines += ["", f"<!-- gonokie-bot-state {state} -->"]
-    return "\n".join(lines), {key: (where, what) for key, where, what in attention}
+    body = quiet_refs("\n".join(lines)) + f"\n\n<!-- gonokie-bot-state {state} -->"
+    return body, {key: (where, what) for key, where, what in attention}
 
 
 def collect(gh, config, now, bot_repo):
@@ -477,7 +478,7 @@ def write_dashboard(gh, bot_repo, user, body, attention):
         items = "\n".join(f"- {attention[key][0]}: {attention[key][1]}" for key in new)
         gh.post(
             f"/repos/{bot_repo}/issues/{issue['number']}/comments",
-            {"body": f"@{user} {len(new)} new thing(s) need you:\n\n{items}"},
+            {"body": quiet_refs(f"@{user} {len(new)} new thing(s) need you:\n\n{items}")},
         )
     print(f"dashboard #{issue['number']}: {len(attention)} item(s), {len(new)} new")
 

@@ -96,7 +96,7 @@ class DashboardTests(unittest.TestCase):
         body, attention = tracker.render(NOW, [item], problems, [], {}, [])
         self.assertEqual(len(attention), 2)  # mentions stay per problem
         needs_you = body.split("## 🔔 needs you")[1].split("##")[0]
-        self.assertEqual(needs_you.count("](https://github.com/"), 1)
+        self.assertEqual(needs_you.count("](https://redirect.github.com/"), 1)
         self.assertIn("🟠 merge conflict<br>✏️ changes requested", needs_you)
         self.assertIn("**1 needs you**", body)
 

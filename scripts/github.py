@@ -6,6 +6,7 @@ token; locally it can be any token that can read the same data.
 
 import json
 import os
+import re
 import tomllib
 import urllib.error
 import urllib.parse
@@ -103,3 +104,26 @@ class GitHub:
 def load_config():
     with open(CONFIG, "rb") as file:
         return tomllib.load(file)
+
+
+CODE = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
+ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+/(?:pull|issues)/\d+)")
+LINKED_REF = re.compile(r"\[((?:[\w.-]+/[\w.-]+)?#\d+)\]\(")
+BARE_REF = re.compile(r"(?<![\w./#\[`-])([\w.-]+/[\w.-]+#\d+)\b")
+
+
+def quiet_refs(text):
+    """Text that links to issues and pull requests without GitHub adding a
+    "mentioned this" event to their timelines.
+
+    Anything the bot writes into its own issues would otherwise leave a backlink
+    on every upstream pull request it lists. Links go through redirect.github.com,
+    which GitHub provides for exactly this, and owner/repo#123 references are put
+    in code formatting so they are not turned into references. Code is left alone.
+    """
+    parts = CODE.split(text)
+    for index in range(0, len(parts), 2):
+        part = ISSUE_URL.sub(r"https://redirect.github.com/\1", parts[index])
+        part = LINKED_REF.sub(r"[`\1`](", part)
+        parts[index] = BARE_REF.sub(r"`\1`", part)
+    return "".join(parts)
