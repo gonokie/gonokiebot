@@ -6,10 +6,10 @@ Actions and acts through a GitHub App, so everything it does shows up as
 
 | job | when | what it does |
 | --- | --- | --- |
-| [tracker](.github/workflows/tracker.yml) | hourly | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. |
+| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. |
 | [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. |
 | [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
-| [fork sync](.github/workflows/fork-sync.yml) | hourly | Brings your forks' default branches up to date with upstream. |
+| [fork sync](.github/workflows/fork-sync.yml) | daily | Brings your forks' default branches up to date with upstream. |
 | [checks](.github/workflows/checks.yml) | on each pull request, in repositories that opt in | Lint, format, unit tests with coverage, the slop check, and security scans: zizmor (workflows), gitleaks (leaked secrets), osv-scanner (vulnerable dependencies). |
 
 ## How it decides

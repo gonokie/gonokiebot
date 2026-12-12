@@ -2,7 +2,8 @@ name: fork sync
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    # Once a day, off the hour, when GitHub most often drops scheduled runs.
+    - cron: "23 5 * * *"
   workflow_dispatch:
 
 permissions: {}
