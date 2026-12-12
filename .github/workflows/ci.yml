@@ -24,3 +24,18 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -t . -v
+
+  sonarcloud:
+    # SonarCloud's automatic analysis runs on its own servers; this waits for its
+    # analysis of this commit and fails when the quality gate fails.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/sonar_gate.py --revision "$REVISION" ${PULL_REQUEST:+--pull-request "$PULL_REQUEST"}
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}

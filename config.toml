@@ -75,3 +75,7 @@ enabled = true
 index_timeout = 600
 # Skip the code graph for checkouts larger than this.
 max_checkout_mb = 1500
+
+[sonarcloud]
+# The SonarCloud project whose quality gate CI waits for (the key from its URL).
+project = "gonokie_gonokie-bot"
