@@ -13,7 +13,7 @@ to run yours, see [Make it yours](#make-it-yours).
 
 | job | when | what it does |
 | --- | --- | --- |
-| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. When CI fails on one of your pull requests, it says which failing checks also fail on the project's base branch (not your fault) and which pass there (likely yours). Mentions you when something new needs you. If you have a profile README repository (`<you>/<you>`) with a workflow listening for a `refresh` dispatch, it pings that too. |
+| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. When CI fails on one of your pull requests, it says which failing checks also fail on the project's base branch (not your fault) and which pass there (likely yours), and names an unsigned CLA or missing DCO sign-off. Mentions you when something new needs you. If you have a profile README repository (`<you>/<you>`) with a workflow listening for a `refresh` dispatch, it pings that too. |
 | [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. |
 | [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
 | [fork sync](.github/workflows/fork-sync.yml) | daily | Brings your forks' default branches up to date with upstream. |
@@ -47,6 +47,10 @@ Stage each contribution in your fork before it reaches the upstream project:
 2. Within 15 minutes the bot reviews it against GUIDELINES.md and the upstream
    project's own contributor notes (`AGENTS.md`, `CONTRIBUTING.md`, its pull
    request template), and runs the slop check on the diff and the description.
+   It also checks the project's rules by pattern, the same way every time: a
+   missing DCO sign-off or missing screenshots for a UI change block shipping;
+   a missing linked issue or dropped template sections are flagged; and a
+   project that restricts or asks about AI use waits for your `/ship`.
    The review is posted on the staging pull request, in your fork. Push fixes and
    it reviews again.
 3. It ships when the review passes confidently, or when you comment `/ship` on

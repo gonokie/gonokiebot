@@ -6,11 +6,18 @@ there (many checks run only on pull requests) cannot be told either way. Only
 results are compared, so nothing is run and no AI is asked.
 """
 
+import re
+
 from github import GitHubError
 
 FAILED_CONCLUSIONS = {"failure", "timed_out", "startup_failure"}
 IGNORED_CONCLUSIONS = {"skipped", "cancelled", "neutral", "stale", "action_required", None}
 FAILED_STATES = {"failure", "error"}
+# Checks that are about the contributor, not the code: they never run on the base branch.
+PAPERWORK = [
+    (re.compile(r"\bcla\b|contributor license|easycla", re.IGNORECASE), "CLA not signed"),
+    (re.compile(r"\bdco\b", re.IGNORECASE), "DCO sign-off missing"),
+]
 BASE_COMMITS = 5
 NAMES_SHOWN = 3
 
@@ -39,6 +46,18 @@ def base_results(gh, repo, branch, names, commits=BASE_COMMITS):
     return results
 
 
+def paperwork(names):
+    """(the problems named by contributor checks such as a CLA, the remaining check names)."""
+    problems, rest = [], []
+    for name in names:
+        problem = next((text for pattern, text in PAPERWORK if pattern.search(name)), None)
+        if problem is None:
+            rest.append(name)
+        elif problem not in problems:
+            problems.append(problem)
+    return problems, rest
+
+
 def triage(gh, repo, branch, names):
     """[(check name, "failure" | "success" | None)] for the base branch, or None if it cannot be read."""
     try:
@@ -54,10 +73,12 @@ def codes(names):
     return shown + (f" and {extra} more" if extra > 0 else "")
 
 
-def describe(triaged, branch):
+def describe(triaged, branch, problems=()):
     """One line for the dashboard: which failures are likely the change's and which are not."""
-    if not triaged:
-        return "CI failing"
+    if triaged == []:
+        return " · ".join(problems) or "CI failing"
+    if triaged is None:
+        return " · ".join([*problems, "CI failing"])
     yours = [name for name, result in triaged if result == "success"]
     before = [name for name, result in triaged if result == "failure"]
     unknown = [name for name, result in triaged if result is None]
@@ -68,4 +89,4 @@ def describe(triaged, branch):
         parts.append(f"also fails on `{branch}`: {codes(before)}")
     if unknown:
         parts.append(f"not run on `{branch}`: {codes(unknown)}")
-    return "CI failing · " + " · ".join(parts)
+    return " · ".join([*problems, "CI failing", *parts])

@@ -34,6 +34,7 @@ from pathlib import Path
 import codegraph
 import context
 import lookups
+import rules
 import slop_check
 from agents import AgentError, usage_report
 from github import GitHub, GitHubError, load_config, quiet_refs
@@ -126,15 +127,37 @@ def marker(sha):
     return f"<!-- gonokie-bot reviewed {sha} -->"
 
 
-def contributor_notes(gh, repo):
-    notes = []
+def notes_by_path(gh, repo):
+    """The repository's contributor notes that exist, as {path: text}."""
+    notes = {}
     for path in CONTRIBUTOR_NOTES:
         try:
-            text = gh.get_text(f"/repos/{repo}/contents/{path}", "application/vnd.github.raw")
+            notes[path] = gh.get_text(f"/repos/{repo}/contents/{path}", "application/vnd.github.raw")
         except GitHubError:
             continue
-        notes.append(f"## {path}\n\n{text[:NOTES_LIMIT]}")
-    return "\n\n".join(notes) or "(none)"
+    return notes
+
+
+def contributor_notes(gh, repo, notes=None):
+    notes = notes_by_path(gh, repo) if notes is None else notes
+    return "\n\n".join(f"## {path}\n\n{text[:NOTES_LIMIT]}" for path, text in notes.items()) or "(none)"
+
+
+def upstream_rules(gh, pr, upstream, notes):
+    """Findings from checking a staging pull request against the upstream project's rules."""
+    try:
+        gh.get(f"/repos/{upstream}/contents/.github/dco.yml")
+        has_dco_config = True
+    except GitHubError:
+        has_dco_config = False
+    req = rules.requirements(notes, has_dco_config)
+    repo = pr["base"]["repo"]["full_name"]
+    commits = [
+        {"sha": c["sha"], "message": c["commit"]["message"]}
+        for c in gh.paginate(f"/repos/{repo}/pulls/{pr['number']}/commits")
+    ]
+    paths = [f["filename"] for f in gh.paginate(f"/repos/{repo}/pulls/{pr['number']}/files")]
+    return rules.check(req, commits, paths, pr.get("body") or "")
 
 
 def build_prompt(pr, notes, diff, upstream=None, files="", tree="", earlier=None):
@@ -239,13 +262,30 @@ def apply_slop(result, comments, notes):
     }
 
 
-def should_ship(action, result, upstream, config):
+def apply_rules(result, findings):
+    """Fold upstream rule findings into the agent's result: a blocker blocks approval."""
+    if not findings:
+        return result
+    blocked = any(f.level == "blocker" for f in findings)
+    return {
+        **result,
+        "summary": result["summary"] + rules.summary(findings),
+        "verdict": "request_changes" if blocked else result["verdict"],
+    }
+
+
+def held_by_rules(findings):
+    return next((f.message for f in findings if f.level == "hold"), None)
+
+
+def should_ship(action, result, upstream, config, findings=()):
     """Whether a reviewed staging pull request goes upstream without waiting for /ship."""
     return (
         upstream is not None
         and action == "act"
         and result["verdict"] == "approve"
         and upstream not in config["ship"]["hold"]
+        and not held_by_rules(findings)
     )
 
 
@@ -428,6 +468,8 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
     diff, earlier = review_diff(gh, pr, head_repo, previous_review(gh, pr))
     slim, changed = context.slim_diff(diff, budget)
     result = None
+    raw_notes = notes_by_path(gh, upstream or repo)
+    findings = upstream_rules(gh, pr, upstream, raw_notes) if upstream else []
     if len(slim) > config["autonomy"]["max_diff_chars"]:
         reasons = [f"the diff is {len(slim)} characters, too large to review whole"]
         review = {"event": "COMMENT", "body": marker(pr["head"]["sha"]), "comments": []}
@@ -438,7 +480,9 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         if graph:
             lookup_help += "\n" + codegraph.HELP
         system = SYSTEM.format(user=user, guidelines=read_guidelines(), lookup_help=lookup_help)
-        notes = context.limit(contributor_notes(gh, upstream or repo), budget["notes_chars"], "the notes")
+        notes = context.limit(
+            contributor_notes(gh, upstream or repo, raw_notes), budget["notes_chars"], "the notes"
+        )
         prompt = build_prompt(
             pr,
             notes,
@@ -459,10 +503,16 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
             if graph:
                 graph.close()
         result = apply_slop(result, *slop_comments(diff, pr.get("body") or ""))
+        result = apply_rules(result, findings)
         action, reasons, review = decide(result, pr, config)
 
-    shipping = result is not None and should_ship(action, result, upstream, config)
-    held = result is not None and upstream in config["ship"]["hold"] and result["verdict"] == "approve"
+    shipping = result is not None and should_ship(action, result, upstream, config, findings)
+    rule_hold = held_by_rules(findings)
+    held = (
+        result is not None
+        and (upstream in config["ship"]["hold"] or rule_hold)
+        and result["verdict"] == "approve"
+    )
     if dry_run:
         print(f"{name}: would {action}" + (f" ({'; '.join(reasons)})" if reasons else ""))
         print(review["body"])
@@ -482,11 +532,12 @@ def review_pr(gh, ship_gh, config, pr, upstream, bot_repo, dry_run):
         url = ship(gh, ship_gh, config, pr, upstream)
         print(f"{name}: shipped" + (f": {url}" if url else ", link posted"))
     elif held and action == "act":
-        comment(
-            gh,
-            pr,
-            f"Passed. {upstream} is on the hold list: comment `{SHIP_COMMAND}` once its maintainers agree.",
+        why = (
+            f"{upstream} is on the hold list: comment `{SHIP_COMMAND}` once its maintainers agree."
+            if upstream in config["ship"]["hold"]
+            else f"Held: {rule_hold}."
         )
+        comment(gh, pr, f"Passed. {why}")
 
 
 def main(argv=None):

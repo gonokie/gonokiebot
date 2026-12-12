@@ -1,6 +1,7 @@
 import unittest
 
 import review
+import rules
 
 CONFIG = {
     "user": "gonokie",
@@ -72,6 +73,17 @@ class ShipTests(unittest.TestCase):
         self.assertFalse(review.should_ship("escalate", passed, "astral-sh/ruff", CONFIG))
         self.assertFalse(review.should_ship("act", result("comment"), "astral-sh/ruff", CONFIG))
         self.assertFalse(review.should_ship("act", passed, None, CONFIG))
+
+    def test_rule_findings_block_or_hold(self):
+        passed = result("approve")
+        blocked = review.apply_rules(passed, [rules.Finding("blocker", "sign your commits")])
+        self.assertEqual(blocked["verdict"], "request_changes")
+        self.assertIn("sign your commits", blocked["summary"])
+        warned = review.apply_rules(passed, [rules.Finding("warning", "no linked issue")])
+        self.assertEqual(warned["verdict"], "approve")
+        hold = [rules.Finding("hold", "the project restricts AI use")]
+        self.assertFalse(review.should_ship("act", passed, "astral-sh/ruff", CONFIG, hold))
+        self.assertTrue(review.should_ship("act", warned, "astral-sh/ruff", CONFIG, []))
 
     def test_only_you_can_ask_to_ship(self):
         mine = {"user": {"login": "gonokie"}, "body": "/ship"}

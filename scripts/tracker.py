@@ -107,8 +107,9 @@ def triage_ci(gh, pr, flags):
     if not names or not any(flag.kind == "ci" for flag in flags):
         return flags
     branch = pr["baseRefName"]
-    triaged = ci_triage.triage(gh, pr["repository"]["nameWithOwner"], branch, names)
-    text = ci_triage.describe(triaged, branch)
+    problems, names = ci_triage.paperwork(names)
+    triaged = ci_triage.triage(gh, pr["repository"]["nameWithOwner"], branch, names) if names else []
+    text = ci_triage.describe(triaged, branch, problems)
     return [Flag("ci", text) if flag.kind == "ci" else flag for flag in flags]
 
 

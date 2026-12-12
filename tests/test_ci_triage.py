@@ -78,6 +78,16 @@ class DescribeTests(unittest.TestCase):
         text = ci_triage.describe([(f"t{n}", "failure") for n in range(5)], "dev")
         self.assertIn("`t0`, `t1`, `t2` and 2 more", text)
 
+    def test_contributor_checks_are_named(self):
+        problems, rest = ci_triage.paperwork(["license/cla", "DCO", "test", "EasyCLA"])
+        self.assertEqual((problems, rest), (["CLA not signed", "DCO sign-off missing"], ["test"]))
+        self.assertEqual(ci_triage.describe([], "main", problems), "CLA not signed · DCO sign-off missing")
+        self.assertEqual(
+            ci_triage.describe([("test", "failure")], "main", ["CLA not signed"]),
+            "CLA not signed · CI failing · also fails on `main`: `test`",
+        )
+        self.assertEqual(ci_triage.describe(None, "main", ["CLA not signed"]), "CLA not signed · CI failing")
+
     def test_unreadable_base_branch_falls_back(self):
         self.assertEqual(ci_triage.describe(None, "main"), "CI failing")
 
@@ -103,6 +113,12 @@ class TrackerTriageTests(unittest.TestCase):
         gh = FakeGitHub([])
         flags = [tracker.Flag("conflict", "merge conflict")]
         self.assertEqual(tracker.triage_ci(gh, failing_pr("lint"), flags), flags)
+        self.assertEqual(gh.calls, [])
+
+    def test_cla_failure_needs_no_base_branch_lookup(self):
+        gh = FakeGitHub([])
+        result = tracker.triage_ci(gh, failing_pr("license/cla"), [tracker.Flag("ci", "CI failing")])
+        self.assertEqual(result, [tracker.Flag("ci", "CLA not signed")])
         self.assertEqual(gh.calls, [])
 
     def test_failing_checks_lists_only_failures(self):
