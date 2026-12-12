@@ -164,5 +164,23 @@ class PushTests(unittest.TestCase):
         self.assertIn("gonokie/app<br><sub>`main`</sub>", body)
 
 
+class NudgeTests(unittest.TestCase):
+    def quiet_text(self, item):
+        flags = tracker.pr_flags(item, "gonokie", NOW, quiet_days=14)
+        return next(f.text for f in flags if f.kind == "quiet")
+
+    def test_quiet_pull_request_waiting_on_maintainers_gets_a_nudge(self):
+        self.assertIn("suggested nudge", self.quiet_text(pr(updatedAt="2026-11-20T12:00:00Z")))
+
+    def test_no_nudge_when_the_next_move_is_yours(self):
+        old = "2026-11-20T12:00:00Z"
+        for item in (
+            pr(updatedAt=old, mergeable="CONFLICTING"),
+            pr(updatedAt=old, reviewDecision="CHANGES_REQUESTED"),
+            pr(updatedAt=old, isDraft=True),
+        ):
+            self.assertNotIn("nudge", self.quiet_text(item))
+
+
 if __name__ == "__main__":
     unittest.main()

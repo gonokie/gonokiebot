@@ -13,8 +13,8 @@ to run yours, see [Make it yours](#make-it-yours).
 
 | job | when | what it does |
 | --- | --- | --- |
-| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. When CI fails on one of your pull requests, it says which failing checks also fail on the project's base branch (not your fault) and which pass there (likely yours), and names an unsigned CLA or missing DCO sign-off. Mentions you when something new needs you. If you have a profile README repository (`<you>/<you>`) with a workflow listening for a `refresh` dispatch, it pings that too. |
-| [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. |
+| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. When CI fails on one of your pull requests, it says which failing checks also fail on the project's base branch (not your fault) and which pass there (likely yours), and names an unsigned CLA or missing DCO sign-off. A pull request that has gone quiet while waiting on maintainers gets a suggested nudge for you to post. Mentions you when something new needs you. If you have a profile README repository (`<you>/<you>`) with a workflow listening for a `refresh` dispatch, it pings that too. |
+| [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. When someone is waiting on you in one of your upstream pull requests, it drafts a reply into a **reply** issue here for you to edit and post (projects with AI rules get the points to answer instead); it never comments upstream. |
 | [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
 | [fork sync](.github/workflows/fork-sync.yml) | daily | Brings your forks' default branches up to date with upstream. |
 | [checks](.github/workflows/checks.yml) | on each pull request, in repositories that opt in | Lint, format, unit tests with coverage, the slop check, and security scans: zizmor (workflows), gitleaks (leaked secrets), osv-scanner (vulnerable dependencies). |
@@ -131,6 +131,22 @@ yours.
 
 ### 2. Create the GitHub App
 
+The quick way, from a clone of your copy with [gh](https://cli.github.com)
+signed in:
+
+```console
+python3 scripts/create_app.py
+```
+
+It opens GitHub with the app's name and permissions filled in; press **Create
+GitHub App**. The client ID and private key go straight into your repository's
+`BOT_CLIENT_ID` variable and `BOT_PRIVATE_KEY` secret, and it prints the link to
+install the app: choose **All repositories**. Then skip to step 5 for the
+remaining secrets.
+
+<details>
+<summary>Or create it by hand</summary>
+
 Go to <https://github.com/settings/apps/new> and fill in:
 
 - **GitHub App name:** anything free, such as `<you>-bot` (names are global).
@@ -156,18 +172,20 @@ Go to <https://github.com/settings/apps/new> and fill in:
 
 Then press **Create GitHub App**.
 
-### 3. Note the client ID and make a private key
+#### 3. Note the client ID and make a private key
 
 On the app's settings page:
 
 - Under **About**, copy the **Client ID** (it starts with `Iv`). Not the App ID.
 - Under **Private keys**, press **Generate a private key**. A `.pem` file downloads.
 
-### 4. Install the app
+#### 4. Install the app
 
 In the app's left sidebar choose **Install App**, then **Install** next to your
 account, and pick **All repositories** (so new repositories and forks are
 covered too).
+
+</details>
 
 ### 5. Add the variable and secrets
 
@@ -176,8 +194,8 @@ Actions**. The names below are what the workflows read; keep them as they are.
 
 | name | tab | value |
 | --- | --- | --- |
-| `BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 3 |
-| `BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
+| `BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 3 (set for you by `create_app.py`) |
+| `BOT_PRIVATE_KEY` | **Secrets** → New repository secret | set for you by `create_app.py`; by hand, the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | **Secrets** | for the default `claude-code` provider: run `claude setup-token` and paste the token it prints. Uses your Claude Pro or Max subscription, so no API credits are needed. |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` | **Secrets** (only for that provider) | an API key from the provider, billed per use |
 | `SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |

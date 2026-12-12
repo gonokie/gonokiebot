@@ -50,6 +50,9 @@ query($q: String!) {
 """
 
 
+NUDGE = "Friendly ping on this one when someone has a moment. Happy to make any changes it needs."
+
+
 @dataclass(frozen=True)
 class Flag:
     kind: str  # stable, used to tell new problems from known ones
@@ -143,7 +146,11 @@ def pr_flags(pr, user, now, quiet_days, bot_accounts=()):
         flags.append(Flag("reply", f"{last[1]['login']} is waiting on you"))
     idle = (now - parse_time(pr["updatedAt"])).days
     if idle >= quiet_days:
-        flags.append(Flag("quiet", f"quiet for {idle} days"))
+        # Suggest a nudge only when the next move is the maintainers'.
+        text = f"quiet for {idle} days"
+        if not flags and not pr["isDraft"]:
+            text += f"; <details><summary>suggested nudge</summary>{NUDGE}</details>"
+        flags.append(Flag("quiet", text))
     return flags
 
 
