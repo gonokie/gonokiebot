@@ -18,8 +18,8 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           # The bot looks after every repository the app is installed on.
           owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
           permission-contents: write

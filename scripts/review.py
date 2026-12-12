@@ -381,7 +381,7 @@ def ship(gh, ship_gh, config, pr, upstream):
         url = existing[0]["html_url"]
     elif ship_gh is None:
         compare = f"https://github.com/{upstream}/compare/{base}...{head}?expand=1"
-        comment(gh, pr, f"Ready to ship, but no GONOKIE_SHIP_TOKEN is set. Open it here: {compare}")
+        comment(gh, pr, f"Ready to ship, but no SHIP_TOKEN is set. Open it here: {compare}")
         return None
     else:
         created = ship_gh.post(

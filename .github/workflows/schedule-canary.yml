@@ -9,6 +9,8 @@ permissions: {}
 
 jobs:
   ping:
+    # A temporary check that schedules fire here; it does nothing in copies.
+    if: github.repository == 'gonokie/gonokiebot'
     runs-on: ubuntu-latest
     steps:
       - run: echo "event=${{ github.event_name }}"

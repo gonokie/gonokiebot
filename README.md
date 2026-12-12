@@ -7,12 +7,13 @@ GitHub Actions in a repository of your own and acts through a GitHub App you
 create, so everything it does shows up as `<your-app>[bot]` (or as you, if you
 choose). No server to run.
 
-This copy is [@gonokie](https://github.com/gonokie)'s; to run your own, see
-[Make it yours](#make-it-yours).
+It is open source under the [MIT license](LICENSE): anyone can run their own
+copy with their own config. This copy is [@gonokie](https://github.com/gonokie)'s;
+to run yours, see [Make it yours](#make-it-yours).
 
 | job | when | what it does |
 | --- | --- | --- |
-| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. |
+| [tracker](.github/workflows/tracker.yml) | every 15 min | Rewrites the pinned **dashboard** issue: your open pull requests upstream (CI, reviews, conflicts, replies waiting on you), your recent pushes with their CI results, CI failures and security alerts on your repositories, and decisions held for you. Mentions you when something new needs you. If you have a profile README repository (`<you>/<you>`) with a workflow listening for a `refresh` dispatch, it pings that too. |
 | [review](.github/workflows/review.yml) | every 15 min | Reviews open pull requests on your repositories with the configured AI agent, against [GUIDELINES.md](GUIDELINES.md). Posts the review itself when confident; otherwise opens a **needs you** issue with its draft. Also reviews contributions you stage in your forks, and ships them upstream once they pass. |
 | [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
 | [fork sync](.github/workflows/fork-sync.yml) | daily | Brings your forks' default branches up to date with upstream. |
@@ -57,7 +58,7 @@ Stage each contribution in your fork before it reaches the upstream project:
 
 Opening a pull request on someone else's repository as you needs a classic
 personal access token with `public_repo` scope, saved as the
-`GONOKIE_SHIP_TOKEN` secret. Without it, the bot posts a link that opens the
+`SHIP_TOKEN` secret. Without it, the bot posts a link that opens the
 upstream pull request page for you instead.
 
 ## Keeping token use down
@@ -106,9 +107,11 @@ adding another provider means adding one function there.
 
 ### 1. Copy the repository
 
-[Fork this repository](https://github.com/gonokie/gonokiebot/fork), or create
-an empty repository and push a clone of this one to it. In a fork, scheduled
-workflows start switched off: open its **Actions** tab and enable them.
+Press **Use this template → Create a new repository** at the top of
+[this repository](https://github.com/gonokie/gonokiebot). Your copy starts with
+fresh history and its own issues, which is where your dashboard will live.
+(A fork works too, but scheduled workflows start switched off in a fork: open
+its **Actions** tab and enable them.)
 
 Then edit [config.toml](config.toml):
 
@@ -169,25 +172,25 @@ Actions**. The names below are what the workflows read; keep them as they are.
 
 | name | tab | value |
 | --- | --- | --- |
-| `GONOKIE_BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 3 |
-| `GONOKIE_BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
+| `BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 3 |
+| `BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | **Secrets** | for the default `claude-code` provider: run `claude setup-token` and paste the token it prints. Uses your Claude Pro or Max subscription, so no API credits are needed. |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` | **Secrets** (only for that provider) | an API key from the provider, billed per use |
-| `GONOKIE_SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |
+| `SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |
 
 Or from a terminal, which keeps the values out of your clipboard history
 (replace `<you>/<repo>` with your copy):
 
 ```console
-gh variable set GONOKIE_BOT_CLIENT_ID -R <you>/<repo>
-gh secret set GONOKIE_BOT_PRIVATE_KEY -R <you>/<repo> < ~/Downloads/<app-name>.*.private-key.pem
+gh variable set BOT_CLIENT_ID -R <you>/<repo>
+gh secret set BOT_PRIVATE_KEY -R <you>/<repo> < ~/Downloads/<app-name>.*.private-key.pem
 gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <you>/<repo>
 ```
 
 Delete the downloaded `.pem` file afterwards; GitHub keeps only its public half,
 and you can always generate a new key.
 
-**GONOKIE_SHIP_TOKEN** lets the bot open upstream pull requests as you. Create
+**SHIP_TOKEN** lets the bot open upstream pull requests as you. Create
 it at <https://github.com/settings/tokens/new> (Tokens (classic)) with an
 expiration such as 90 days and only the **public_repo** scope. Without it the
 bot posts a link for you to open the pull request yourself.
@@ -195,7 +198,7 @@ bot posts a link for you to open the pull request yourself.
 ### 6. Optional
 
 - **Reviews as you:** set `post_as = "me"` in config.toml and add a fine-grained
-  token with pull request and issue write access as the `GONOKIE_TOKEN` secret.
+  token with pull request and issue write access as the `POST_AS_ME_TOKEN` secret.
 - **Checks in your other repositories:** copy [templates/bot.yml](templates/bot.yml)
   to their `.github/workflows/`, and [templates/zizmor.yml](templates/zizmor.yml)
   to their root. Point the `uses:` line in bot.yml, the `repository:` line in
@@ -205,7 +208,12 @@ bot posts a link for you to open the pull request yourself.
   security; its alerts appear on the dashboard.
 
 To check it works, run the **tracker** workflow from the Actions tab: it opens
-the dashboard issue in your repository.
+the dashboard issue in your repository. You can delete
+`.github/workflows/schedule-canary.yml` from your copy; it only runs here.
+
+## License
+
+[MIT](LICENSE).
 
 ## Running locally
 

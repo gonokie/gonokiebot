@@ -18,8 +18,8 @@ jobs:
       - id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           # The bot looks after every repository the app is installed on.
           owner: ${{ github.repository_owner }} # zizmor: ignore[github-app]
           permission-issues: write
@@ -38,16 +38,20 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
       # Tell the profile README (the owner/owner repository) to refresh, so it
       # follows the dashboard without waiting on its own schedule. It commits
-      # only when something changed.
+      # only when something changed. Without a profile repository that listens
+      # for the "refresh" dispatch, these two steps fail harmlessly.
       - id: profile
+        continue-on-error: true
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.GONOKIE_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.GONOKIE_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.repository_owner }}
           permission-contents: write
-      - run: gh api "repos/$OWNER/$OWNER/dispatches" -f event_type=refresh
+      - if: steps.profile.outcome == 'success'
+        continue-on-error: true
+        run: gh api "repos/$OWNER/$OWNER/dispatches" -f event_type=refresh
         env:
           GH_TOKEN: ${{ steps.profile.outputs.token }}
           OWNER: ${{ github.repository_owner }}

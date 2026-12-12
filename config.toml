@@ -33,7 +33,7 @@ fallbacks = "default"
 
 [autonomy]
 # Who the bot's reviews appear from: "app" (gonokiebot[bot]) or "me" (your
-# account, through a fine-grained token saved as the GONOKIE_TOKEN secret).
+# account, through a fine-grained token saved as the POST_AS_ME_TOKEN secret).
 post_as = "app"
 # The agent rates its confidence from 0 to 1. At or above this it acts on its
 # own; below it, it opens a "needs you" issue with its draft instead.
