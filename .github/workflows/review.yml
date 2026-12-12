@@ -49,7 +49,20 @@ jobs:
           echo "provider=$(python3 scripts/agents.py --provider)" >> "$GITHUB_OUTPUT"
       - name: install claude code
         if: steps.config.outputs.provider == 'claude-code'
-        run: npm install --global @anthropic-ai/claude-code@2.1.341
+        # Install scripts stay off; only Claude Code's own one runs, to put its native binary in place.
+        run: |
+          npm install --global --ignore-scripts @anthropic-ai/claude-code@2.1.341
+          cd "$(npm root --global)/@anthropic-ai/claude-code" && node install.cjs
+          claude --version
+      - name: install python dependencies
+        if: steps.config.outputs.requirement != ''
+        # Hash-locked and wheels only, so nothing is built or resolved at run time.
+        env:
+          REQUIREMENT: ${{ steps.config.outputs.requirement }}
+        run: |
+          uv venv "$RUNNER_TEMP/venv"
+          VIRTUAL_ENV="$RUNNER_TEMP/venv" uv pip install --require-hashes --no-build -r "$REQUIREMENT"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
       - name: install gortex
         if: steps.config.outputs.codegraph == 'true'
         # A pinned release, checked against its published checksum before it runs.
@@ -57,14 +70,13 @@ jobs:
           VERSION: v0.64.13
           SHA256: 757f85057f7feca8a4b0d4cd15d1b1e5a0008d89ad6dada56490961e96e2b996
         run: |
-          curl -fsSL -o gortex.tar.gz "https://github.com/zzet/gortex/releases/download/$VERSION/gortex_linux_amd64.tar.gz"
+          curl --proto '=https' --tlsv1.2 -fsSL -o gortex.tar.gz "https://github.com/zzet/gortex/releases/download/$VERSION/gortex_linux_amd64.tar.gz"
           echo "$SHA256  gortex.tar.gz" | sha256sum --check --strict
           mkdir -p "$RUNNER_TEMP/gortex" && tar -xzf gortex.tar.gz -C "$RUNNER_TEMP/gortex" gortex && rm gortex.tar.gz
           echo "$RUNNER_TEMP/gortex" >> "$GITHUB_PATH"
-      - run: uv run --no-project ${REQUIREMENT:+--with "$REQUIREMENT"} python scripts/review.py ${PR:+--pr "$PR"}
+      - run: python3 scripts/review.py ${PR:+--pr "$PR"}
         env:
           PR: ${{ inputs.pr }}
-          REQUIREMENT: ${{ steps.config.outputs.requirement }}
           # Reviews post as the app, or as you when config.toml says post_as = "me".
           GH_TOKEN: ${{ steps.config.outputs.post_as == 'me' && secrets.GONOKIE_TOKEN || steps.app.outputs.token }}
           # Opens staged contributions upstream as you: a classic token with public_repo scope.

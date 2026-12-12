@@ -15,7 +15,6 @@ import datetime as dt
 import json
 import os
 import re
-import sys
 from collections import Counter
 from dataclasses import dataclass
 
@@ -483,10 +482,9 @@ def main(argv=None):
     body, attention = collect(gh, config, now, bot_repo)
     if args.dry_run or not bot_repo:
         print(body)
-        return 0
-    write_dashboard(gh, bot_repo, config["user"], body, attention)
-    return 0
+    else:
+        write_dashboard(gh, bot_repo, config["user"], body, attention)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

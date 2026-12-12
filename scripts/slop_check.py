@@ -138,9 +138,9 @@ class Finding:
 def comment_text(suffix, line):
     """The comment part of a source line, or None. Approximate: ignores strings."""
     if suffix in HASH_COMMENTS:
-        match = re.search(r"(?:^|\s)#+\s?(.*)$", line)
+        match = re.search(r"(?:^|\s)#++\s?+(.*)$", line)
     elif suffix in SLASH_COMMENTS:
-        match = re.search(r"//+\s?(.*)$|^\s*/?\*+\s?(.*)$", line)
+        match = re.search(r"//++\s?+(.*)$|^\s*+/?+\*++\s?+(.*)$", line)
     else:
         return None
     if match is None:
@@ -204,9 +204,17 @@ def parse_diff(diff):
             number += 1
 
 
+def since(base):
+    """The revision range from base to HEAD; base must be a plain branch or commit name."""
+    if not re.fullmatch(r"[\w][\w./-]*+", base):
+        raise ValueError(f"not a branch or commit name: {base!r}")
+    return f"{base}...HEAD"
+
+
 def added_lines(base):
     """Yield (path, line number, text) for each line added since base."""
-    yield from parse_diff(git("diff", "--unified=0", "--no-color", "--diff-filter=AMR", f"{base}...HEAD"))
+    diff = git("diff", "--unified=0", "--no-color", "--diff-filter=AMR", "--end-of-options", since(base))
+    yield from parse_diff(diff)
 
 
 def check_diff(diff):
@@ -238,7 +246,7 @@ def all_lines(paths):
 def run(base=None):
     globs = read_ignore(".")
     if base:
-        paths = git("diff", "--name-only", "--diff-filter=AMR", f"{base}...HEAD").split()
+        paths = git("diff", "--name-only", "--diff-filter=AMR", "--end-of-options", since(base)).split()
         lines = added_lines(base)
     else:
         paths = git("ls-files").split()

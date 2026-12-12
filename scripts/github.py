@@ -109,7 +109,7 @@ def load_config():
 CODE = re.compile(r"(```.*?```|`[^`\n]*`)", re.DOTALL)
 ISSUE_URL = re.compile(r"https://github\.com/([\w.-]+/[\w.-]+/(?:pull|issues)/\d+)")
 LINKED_REF = re.compile(r"\[((?:[\w.-]+/[\w.-]+)?#\d+)\]\(")
-BARE_REF = re.compile(r"(?<![\w./#\[`-])([\w.-]+/[\w.-]+#\d+)\b")
+BARE_REF = re.compile(r"(?<![\w./#\[`-])([\w.-]++/[\w.-]++#\d++)\b")
 
 
 def quiet_refs(text):

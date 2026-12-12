@@ -81,9 +81,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: lint
-        run: uvx ruff check --output-format=github .
+        run: uvx --no-build ruff@0.17.7 check --output-format=github .
       - name: format
-        run: uvx ruff format --check .
+        run: uvx --no-build ruff@0.17.7 format --check .
       - name: tests
         run: |
           if [ -f pyproject.toml ]; then
@@ -155,10 +155,11 @@ jobs:
           node-version: lts/*
       - name: install
         run: |
-          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
-          elif [ -f yarn.lock ]; then corepack enable && yarn install --immutable
-          elif [ -f package-lock.json ]; then npm ci
-          else npm install --no-audit --no-fund
+          # Dependencies' install scripts stay off, and only a committed lockfile is installed.
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile --ignore-scripts
+          elif [ -f yarn.lock ]; then corepack enable && YARN_ENABLE_SCRIPTS=false yarn install --immutable --mode=skip-build
+          elif [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund
+          else echo "::error::commit a lockfile (package-lock.json, pnpm-lock.yaml or yarn.lock)"; exit 1
           fi
       - name: lint
         run: npm run --if-present lint
@@ -183,14 +184,22 @@ jobs:
           advanced-security: false
           # Fail on real problems; low-severity style hints are reported in the log only.
           min-severity: medium
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: stable
-          cache: false
       - name: install scanners
+        # Pinned releases, checked against their published checksums before they run.
+        env:
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
         run: |
-          go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          bin="$RUNNER_TEMP/scanners" && mkdir -p "$bin"
+          curl --proto '=https' --tlsv1.2 -fsSL -o gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz -C "$bin" gitleaks && rm gitleaks.tar.gz
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$bin/osv-scanner" \
+            https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64
+          echo "$OSV_SCANNER_SHA256  $bin/osv-scanner" | sha256sum --check --strict
+          chmod +x "$bin/osv-scanner"
+          echo "$bin" >> "$GITHUB_PATH"
       - name: leaked secrets (gitleaks)
         env:
           BASE_REF: ${{ github.base_ref }}

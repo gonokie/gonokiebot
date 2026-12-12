@@ -4,8 +4,9 @@ Every adapter takes the same input (a system prompt, a user prompt and a JSON
 schema) and returns the parsed JSON object the model produced, so the rest of
 the bot never knows which provider answered. Each adapter uses its provider's
 official SDK and imports it only when called; `python3 agents.py --requirement`
-prints the package the configured provider needs, so a workflow installs just
-that one. API keys come from each SDK's usual environment variable:
+prints the hash-locked requirements file the configured provider needs (under
+requirements/, regenerated from its .in file with `uv pip compile
+--generate-hashes`), so a workflow installs just that one. API keys come from each SDK's usual environment variable:
 ANTHROPIC_API_KEY, OPENAI_API_KEY or GEMINI_API_KEY.
 
 The "claude-code" provider needs no API credits: it runs the Claude Code CLI
@@ -26,9 +27,9 @@ from github import load_config
 # Python packages each provider needs; claude-code needs the Claude Code CLI instead.
 REQUIREMENTS = {
     "claude-code": "",
-    "claude": "anthropic",
-    "openai": "openai",
-    "gemini": "google-genai",
+    "claude": "requirements/claude.txt",
+    "openai": "requirements/openai.txt",
+    "gemini": "requirements/gemini.txt",
 }
 
 
