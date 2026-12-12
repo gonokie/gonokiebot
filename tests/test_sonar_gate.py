@@ -75,6 +75,16 @@ class SonarGateTests(unittest.TestCase):
         ):
             self.assertEqual(sonar_gate.main(["--revision", "abc1234"]), 1)
 
+    def test_skipped_without_a_project(self):
+        for config in ({}, {"sonarcloud": {"project": ""}}):
+            with (
+                mock.patch.object(sonar_gate, "load_config", return_value=config),
+                mock.patch.object(sonar_gate, "wait_for_analysis") as wait,
+                mock.patch("builtins.print"),
+            ):
+                self.assertEqual(sonar_gate.main(["--revision", "abc1234"]), 0)
+            wait.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,8 +4,9 @@
 
 SonarCloud's automatic analysis runs on its own servers after a push, so this
 polls its public API until an analysis of the commit appears, then reads that
-analysis's quality gate. The project is public, so no token is needed. The
-project key comes from [sonarcloud] project in config.toml.
+analysis's quality gate. The project must be public, so no token is needed.
+The project key comes from [sonarcloud] project in config.toml; without one the
+check is skipped.
 """
 
 import argparse
@@ -71,7 +72,10 @@ def main(argv=None):
     parser.add_argument("--interval", type=int, default=20, help="seconds between checks")
     args = parser.parse_args(argv)
 
-    project = load_config()["sonarcloud"]["project"]
+    project = load_config().get("sonarcloud", {}).get("project")
+    if not project:
+        print("no [sonarcloud] project in config.toml; skipping")
+        return 0
     dashboard = f"https://sonarcloud.io/dashboard?id={project}"
     if args.pull_request:
         dashboard += f"&pullRequest={args.pull_request}"

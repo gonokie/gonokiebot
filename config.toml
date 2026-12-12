@@ -78,4 +78,5 @@ max_checkout_mb = 1500
 
 [sonarcloud]
 # The SonarCloud project whose quality gate CI waits for (the key from its URL).
+# Leave it empty, or remove this table, if you don't use SonarCloud.
 project = "gonokie_gonokie-bot"

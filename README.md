@@ -1,8 +1,14 @@
 # gonokiebot
 
-A bot for [@gonokie](https://github.com/gonokie). It runs on scheduled GitHub
-Actions and acts through a GitHub App, so everything it does shows up as
-`gonokiebot[bot]` (or as you, if you choose).
+A personal GitHub assistant for open-source contributors: it watches your
+pull requests upstream, reviews pull requests on your own repositories with an
+AI agent, answers questions, and keeps your forks in sync. It runs entirely on
+GitHub Actions in a repository of your own and acts through a GitHub App you
+create, so everything it does shows up as `<your-app>[bot]` (or as you, if you
+choose). No server to run.
+
+This copy is [@gonokie](https://github.com/gonokie)'s; to run your own, see
+[Make it yours](#make-it-yours).
 
 | job | when | what it does |
 | --- | --- | --- |
@@ -11,6 +17,10 @@ Actions and acts through a GitHub App, so everything it does shows up as
 | [ask](.github/workflows/ask.yml) | when you open or reply to an issue here | Answers your question with the AI. It sees the thread and your dashboard, and can read files, issues and pull requests on GitHub first. It only answers, and only answers you. |
 | [fork sync](.github/workflows/fork-sync.yml) | daily | Brings your forks' default branches up to date with upstream. |
 | [checks](.github/workflows/checks.yml) | on each pull request, in repositories that opt in | Lint, format, unit tests with coverage, the slop check, and security scans: zizmor (workflows), gitleaks (leaked secrets), osv-scanner (vulnerable dependencies). |
+
+Everything about you lives in [config.toml](config.toml): whose activity to
+track, which AI provider to use, how confident a review must be before the bot
+acts, which projects to hold back, and token budgets.
 
 ## How it decides
 
@@ -22,15 +32,14 @@ below it, it asks you instead. It also always asks you before:
 - reviewing a diff too large to read whole.
 
 The bot only writes to your own repositories. Upstream projects are read for
-the dashboard and never commented on: several of them (astral-sh, prefix-dev)
-do not accept AI-written comments or pull requests, so replies there stay
-yours.
+the dashboard and never commented on: many projects do not accept AI-written
+comments or pull requests, so replies there stay yours.
 
 ## Checking your contributions before they go upstream
 
 Stage each contribution in your fork before it reaches the upstream project:
 
-1. Push your branch to your fork (say `gonokie/ruff`) and open a pull request
+1. Push your branch to your fork (say `<you>/ruff`) and open a pull request
    **inside the fork**, from your branch into the fork's default branch. Fork
    sync keeps that branch level with upstream, so the diff is exactly your
    change. Write the title and description as you want them upstream.
@@ -42,8 +51,8 @@ Stage each contribution in your fork before it reaches the upstream project:
 3. It ships when the review passes confidently, or when you comment `/ship` on
    the staging pull request. Shipping opens the upstream pull request as you,
    with your title and description unchanged, and closes the staging one with a
-   link. Projects under `[ship] hold` in config.toml (such as pixi, which wants a
-   maintainer's agreement first) only ship on `/ship`. Only your own `/ship`
+   link. Projects under `[ship] hold` in config.toml (for projects that want a
+   maintainer's agreement before a pull request is opened) only ship on `/ship`. Only your own `/ship`
    counts.
 
 Opening a pull request on someone else's repository as you needs a classic
@@ -93,15 +102,33 @@ and add that provider's key as a repository secret: `ANTHROPIC_API_KEY`,
 [scripts/agents.py](scripts/agents.py) using that provider's official SDK;
 adding another provider means adding one function there.
 
-## Setup
+## Make it yours
 
-### 1. Create the GitHub App
+### 1. Copy the repository
+
+[Fork this repository](https://github.com/gonokie/gonokiebot/fork), or create
+an empty repository and push a clone of this one to it. In a fork, scheduled
+workflows start switched off: open its **Actions** tab and enable them.
+
+Then edit [config.toml](config.toml):
+
+- `user`: your GitHub login.
+- `[ship] hold`: upstream projects whose pull requests should wait for your
+  `/ship`; start with `[]`.
+- `[sonarcloud] project`: your SonarCloud project key, or empty if you don't
+  use SonarCloud.
+- `[agent]`: the AI provider and model (see [Switching the AI agent](#switching-the-ai-agent)).
+
+[GUIDELINES.md](GUIDELINES.md) holds the review standards; change them to
+yours.
+
+### 2. Create the GitHub App
 
 Go to <https://github.com/settings/apps/new> and fill in:
 
-- **GitHub App name:** `gonokiebot` (names are global; if it is taken, pick another)
-- **Description:** `A bot for @gonokie`
-- **Homepage URL:** `https://github.com/gonokie/gonokiebot`
+- **GitHub App name:** anything free, such as `<you>-bot` (names are global).
+  This is the name the bot's comments appear under.
+- **Homepage URL:** your copy of this repository
 - **Webhook:** untick **Active**; the bot runs on a schedule and needs no webhook
 - **Repository permissions:**
 
@@ -122,57 +149,63 @@ Go to <https://github.com/settings/apps/new> and fill in:
 
 Then press **Create GitHub App**.
 
-### 2. Note the client ID and make a private key
+### 3. Note the client ID and make a private key
 
-On the app's settings page (<https://github.com/settings/apps/gonokiebot>):
+On the app's settings page:
 
 - Under **About**, copy the **Client ID** (it starts with `Iv`). Not the App ID.
 - Under **Private keys**, press **Generate a private key**. A `.pem` file downloads.
 
-### 3. Install the app
+### 4. Install the app
 
 In the app's left sidebar choose **Install App**, then **Install** next to your
 account, and pick **All repositories** (so new repositories and forks are
 covered too).
 
-### 4. Add the variable and secrets
+### 5. Add the variable and secrets
 
-Open <https://github.com/gonokie/gonokiebot/settings/secrets/actions>:
+In your copy of the repository, open **Settings → Secrets and variables →
+Actions**. The names below are what the workflows read; keep them as they are.
 
 | name | tab | value |
 | --- | --- | --- |
-| `GONOKIE_BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 2 |
+| `GONOKIE_BOT_CLIENT_ID` | **Variables** → New repository variable | the client ID from step 3 |
 | `GONOKIE_BOT_PRIVATE_KEY` | **Secrets** → New repository secret | the whole `.pem` file, from `-----BEGIN` to `-----END ... KEY-----` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | **Secrets** | for the default `claude-code` provider: run `claude setup-token` and paste the token it prints. Uses your Claude Pro or Max subscription, so no API credits are needed. |
-| `ANTHROPIC_API_KEY` | **Secrets** (only for the `claude` provider) | a key from the Claude Console: <https://platform.claude.com/settings/keys>, billed per use |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` | **Secrets** (only for that provider) | an API key from the provider, billed per use |
 | `GONOKIE_SHIP_TOKEN` | **Secrets** (optional) | a classic token for shipping contributions, below |
 
-Or from a terminal, which keeps the values out of your clipboard history:
+Or from a terminal, which keeps the values out of your clipboard history
+(replace `<you>/<repo>` with your copy):
 
 ```console
-gh variable set GONOKIE_BOT_CLIENT_ID -R gonokie/gonokiebot
-gh secret set GONOKIE_BOT_PRIVATE_KEY -R gonokie/gonokiebot < ~/Downloads/gonokiebot.*.private-key.pem
-gh secret set CLAUDE_CODE_OAUTH_TOKEN -R gonokie/gonokiebot
+gh variable set GONOKIE_BOT_CLIENT_ID -R <you>/<repo>
+gh secret set GONOKIE_BOT_PRIVATE_KEY -R <you>/<repo> < ~/Downloads/<app-name>.*.private-key.pem
+gh secret set CLAUDE_CODE_OAUTH_TOKEN -R <you>/<repo>
 ```
 
 Delete the downloaded `.pem` file afterwards; GitHub keeps only its public half,
 and you can always generate a new key.
 
 **GONOKIE_SHIP_TOKEN** lets the bot open upstream pull requests as you. Create
-it at <https://github.com/settings/tokens/new> (Tokens (classic)): note
-`gonokiebot ship`, an expiration such as 90 days, and only the
-**public_repo** scope. Without it the bot posts a link for you to open the pull
-request yourself.
+it at <https://github.com/settings/tokens/new> (Tokens (classic)) with an
+expiration such as 90 days and only the **public_repo** scope. Without it the
+bot posts a link for you to open the pull request yourself.
 
-### 5. Optional
+### 6. Optional
 
 - **Reviews as you:** set `post_as = "me"` in config.toml and add a fine-grained
   token with pull request and issue write access as the `GONOKIE_TOKEN` secret.
 - **Checks in your other repositories:** copy [templates/bot.yml](templates/bot.yml)
   to their `.github/workflows/`, and [templates/zizmor.yml](templates/zizmor.yml)
-  to their root.
+  to their root. Point the `uses:` line in bot.yml, the `repository:` line in
+  [checks.yml](.github/workflows/checks.yml) and the `"gonokie/*"` policy in
+  zizmor.yml at your account and copy.
 - **CodeQL:** turn on its default setup in each repository's Settings → Code
   security; its alerts appear on the dashboard.
+
+To check it works, run the **tracker** workflow from the Actions tab: it opens
+the dashboard issue in your repository.
 
 ## Running locally
 
