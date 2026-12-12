@@ -18,6 +18,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
+import ci_triage
 from github import GitHub, GitHubError, load_config, quiet_refs
 
 DASHBOARD = "dashboard"
@@ -30,7 +31,7 @@ query($q: String!) {
   search(query: $q, type: ISSUE, first: 50) {
     nodes {
       ... on PullRequest {
-        number title url isDraft updatedAt mergeable reviewDecision
+        number title url isDraft updatedAt mergeable reviewDecision baseRefName
         repository { nameWithOwner }
         commits(last: 1) { nodes { commit { statusCheckRollup {
           state
@@ -89,6 +90,26 @@ def ci_state(pr):
         return rollup["state"].lower()
     states = {check_state(context) for context in contexts if context}
     return next((state for state in ("failure", "pending", "waiting") if state in states), "success")
+
+
+def failing_checks(pr):
+    """Names of the checks and statuses failing on a pull request's latest commit."""
+    commits = pr["commits"]["nodes"]
+    rollup = commits[0]["commit"]["statusCheckRollup"] if commits else None
+    contexts = ((rollup or {}).get("contexts") or {}).get("nodes") or []
+    names = [c.get("name") or c.get("context") for c in contexts if c and check_state(c) == "failure"]
+    return list(dict.fromkeys(name for name in names if name))
+
+
+def triage_ci(gh, pr, flags):
+    """flags with the CI flag's text saying which failures also happen on the base branch."""
+    names = failing_checks(pr)
+    if not names or not any(flag.kind == "ci" for flag in flags):
+        return flags
+    branch = pr["baseRefName"]
+    triaged = ci_triage.triage(gh, pr["repository"]["nameWithOwner"], branch, names)
+    text = ci_triage.describe(triaged, branch)
+    return [Flag("ci", text) if flag.kind == "ci" else flag for flag in flags]
 
 
 def is_bot(author, bot_accounts):
@@ -409,7 +430,7 @@ def collect(gh, config, now, bot_repo):
     quiet = config["tracker"]["quiet_days"]
     prs = upstream_prs(gh, user)
     bots = config["tracker"].get("bot_accounts", [])
-    pr_problems = {pr["url"]: pr_flags(pr, user, now, quiet, bots) for pr in prs}
+    pr_problems = {pr["url"]: triage_ci(gh, pr, pr_flags(pr, user, now, quiet, bots)) for pr in prs}
 
     skip = set(config["tracker"]["skip_repos"])
     repos = [
